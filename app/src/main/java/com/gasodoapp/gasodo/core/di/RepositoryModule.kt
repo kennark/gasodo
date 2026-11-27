@@ -1,5 +1,7 @@
 package com.gasodoapp.gasodo.core.di
 
+import com.gasodoapp.gasodo.core.database.repository.CarRepository
+import com.gasodoapp.gasodo.core.database.repository.CarRepositoryImpl
 import com.gasodoapp.gasodo.core.database.repository.EventRepository
 import com.gasodoapp.gasodo.core.database.repository.EventRepositoryImpl
 import com.gasodoapp.gasodo.core.database.repository.InspectablePartRepository
@@ -25,6 +27,12 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindCarRepository(
+        impl: CarRepositoryImpl
+    ): CarRepository
 
     @Binds
     @Singleton

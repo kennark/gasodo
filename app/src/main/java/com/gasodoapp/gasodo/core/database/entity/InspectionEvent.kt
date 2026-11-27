@@ -21,9 +21,15 @@ import java.util.UUID
             parentColumns = ["id"],
             childColumns = ["saved_location_id"],
             onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = Car::class,
+            parentColumns = ["id"],
+            childColumns = ["car_id"],
+            onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("saved_location_id")]
+    indices = [Index("saved_location_id"), Index("car_id")]
 )
 data class InspectionEvent(
     @PrimaryKey val id: UUID = UUID.randomUUID(),

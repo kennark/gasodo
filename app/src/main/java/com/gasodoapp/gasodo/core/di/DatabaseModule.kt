@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.gasodoapp.gasodo.core.database.AppDatabase
 import com.gasodoapp.gasodo.core.database.MIGRATION_6_7
+import com.gasodoapp.gasodo.core.database.dao.CarDao
 import com.gasodoapp.gasodo.core.database.dao.EventDao
 import com.gasodoapp.gasodo.core.database.dao.InspectablePartDao
 import com.gasodoapp.gasodo.core.database.dao.InspectionEventDao
@@ -42,6 +43,10 @@ object DatabaseModule {
             .addMigrations(MIGRATION_6_7)
             .addCallback(SeedCallbacks(provider, scope))
             .build()
+
+    @Provides
+    fun provideCarDao(database: AppDatabase): CarDao =
+        database.carDao()
 
     @Provides
     fun provideSavedLocationDao(database: AppDatabase): SavedLocationDao =

@@ -10,13 +10,13 @@ import java.util.UUID
  */
 @DatabaseView(
     """
-        SELECT id, 'REFUEL' as eventType, date, mileage, saved_location_id, photo_uris, notes
+        SELECT id, 'REFUEL' as eventType, date, mileage, saved_location_id, photo_uris, notes, car_id
         FROM refuel_events
         UNION ALL
-        SELECT event_id, 'MAINTENANCE' as eventType, date, mileage, saved_location_id, photo_uris, notes
+        SELECT event_id, 'MAINTENANCE' as eventType, date, mileage, saved_location_id, photo_uris, notes, car_id
         FROM maintenance_events
         UNION ALL
-        SELECT id, 'INSPECTION' as eventType, date, mileage, saved_location_id, photo_uris, notes
+        SELECT id, 'INSPECTION' as eventType, date, mileage, saved_location_id, photo_uris, notes, car_id
         FROM inspection_events
     """
 )
@@ -28,4 +28,5 @@ data class AllEventsBaseColumnsView(
     val savedLocationId: UUID?,
     val photoUris: List<String>,
     val notes: String,
+    val carId: UUID?,
 )

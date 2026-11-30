@@ -104,4 +104,13 @@ class SettingsScreenViewModel @Inject constructor(
             repository.setOverviewDefaultTimePeriod(period)
         }
     }
+
+    /**
+     * Stores whether the app keeps the events of more than one car.
+     */
+    fun onMultiCarModeChange(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setMultiCarMode(enabled)
+        }
+    }
 }

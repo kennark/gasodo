@@ -6,6 +6,7 @@
     <!-- Section cards -->
     <string name="settings_appearance">Appearance</string>
     <string name="settings_overview">Overview</string>
+    <string name="settings_cars">Cars</string>
     <string name="settings_units">Units</string>
 
     <!-- Appearance section -->
@@ -17,6 +18,9 @@
 
     <!-- Overview section -->
     <string name="settings_overview_default_time_period">Default time period</string>
+
+    <!-- Cars section -->
+    <string name="settings_multi_car_mode">Track multiple cars</string>
 
     <!-- Units section -->
     <string name="settings_distance">Distance</string>

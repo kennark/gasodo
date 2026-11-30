@@ -7,6 +7,7 @@ import com.gasodoapp.gasodo.core.enums.units.Distance
 import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.enums.units.Liquid
 import kotlinx.coroutines.flow.Flow
+import java.util.UUID
 
 /**
  * Repository for user preferences.
@@ -42,6 +43,16 @@ interface SettingsRepository {
      * Stores the period the overview screen selects by default.
      */
     suspend fun setOverviewDefaultTimePeriod(period: DefaultTimePeriod)
+
+    /**
+     * Stores whether the app keeps the events of more than one car.
+     */
+    suspend fun setMultiCarMode(enabled: Boolean)
+
+    /**
+     * Stores the id of the car the app shows events for, or `null` to clear the selection.
+     */
+    suspend fun setSelectedCarId(id: UUID?)
 
     /**
      * Stores the unit used for distances and mileage.

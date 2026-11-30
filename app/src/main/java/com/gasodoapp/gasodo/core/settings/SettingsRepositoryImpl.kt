@@ -15,12 +15,15 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DISTANCE_UNIT_K
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DYNAMIC_THEME_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.FUEL_CONSUMPTION_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.LIQUID_UNIT_KEY
+import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.MULTI_CAR_MODE_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.OVERVIEW_DEFAULT_TIME_PERIOD_KEY
+import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.SELECTED_CAR_ID_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.THEME_MODE_KEY
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -38,7 +41,9 @@ class SettingsRepositoryImpl @Inject constructor(
                     useDynamicTheme = preferences[DYNAMIC_THEME_KEY] ?: true,
                     overviewDefaultTimePeriod = DefaultTimePeriod.fromName(
                         preferences[OVERVIEW_DEFAULT_TIME_PERIOD_KEY]
-                    )
+                    ),
+                    multiCarMode = preferences[MULTI_CAR_MODE_KEY] ?: false,
+                    selectedCarId = preferences[SELECTED_CAR_ID_KEY].toUuidOrNull(),
                 )
             }
 
@@ -94,6 +99,33 @@ class SettingsRepositoryImpl @Inject constructor(
             preferences[FUEL_CONSUMPTION_KEY] = unit.name
         }
     }
+
+    override suspend fun setMultiCarMode(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[MULTI_CAR_MODE_KEY] = enabled
+        }
+    }
+
+    override suspend fun setSelectedCarId(id: UUID?) {
+        dataStore.edit { preferences ->
+            // Clearing removes the key instead of storing an empty string, so "never selected"
+            // and "selection cleared" read identically and `toUuidOrNull` has one less case.
+            if (id == null) {
+                preferences.remove(SELECTED_CAR_ID_KEY)
+            } else {
+                preferences[SELECTED_CAR_ID_KEY] = id.toString()
+            }
+        }
+    }
+
+    /**
+     * Parses a stored car id, returning `null` when the key is absent or its value is not a UUID.
+     *
+     * The second case can only happen after a hand edited preferences file or a downgrade, and a
+     * corrupt value must not crash the app, so it is treated the same as no selection at all.
+     */
+    private fun String?.toUuidOrNull(): UUID? =
+        this?.let { value -> runCatching { UUID.fromString(value) }.getOrNull() }
 
     /**
      * Raw preferences, with unreadable files replaced by an empty set.

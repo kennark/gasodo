@@ -2,6 +2,7 @@ package com.gasodoapp.gasodo.core.settings
 
 import com.gasodoapp.gasodo.core.enums.DefaultTimePeriod
 import com.gasodoapp.gasodo.core.enums.ThemeMode
+import java.util.UUID
 
 /**
  * Immutable snapshot of the general user configurable preferences.
@@ -31,6 +32,26 @@ data class AppSettings(
     // region overview
 
     val overviewDefaultTimePeriod: DefaultTimePeriod = DefaultTimePeriod.DEFAULT,
+
+    // endregion
+
+    // region cars
+    /**
+     * Whether the app stores the events of more than one car on the device.
+     *
+     * Defaults to `false`: unless the user opts in, the app behaves exactly as it did before cars
+     * existed, so nothing already stored has to be assigned to a car.
+     */
+    val multiCarMode: Boolean = false,
+
+    /**
+     * Id of the [com.gasodoapp.gasodo.core.database.entity.Car] the app currently shows events for.
+     *
+     * Defaults to `null`, which covers both "the user has not picked a car yet" and "no car has
+     * been created yet". Single car mode relies on that: the selection can stay empty while the
+     * user keeps logging events.
+     */
+    val selectedCarId: UUID? = null,
 
     // endregion
 

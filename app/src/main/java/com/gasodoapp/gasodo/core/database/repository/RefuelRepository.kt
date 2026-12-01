@@ -10,11 +10,29 @@ import java.util.UUID
  * Repository interface for refueling events.
  */
 interface RefuelRepository {
-    fun getAllByDatePaged(): Flow<PagingData<RefuelEvent>>
+    /**
+     * Paged events ordered by date, newest first.
+     *
+     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
+     *   (single car mode).
+     */
+    fun getAllByDatePaged(carId: UUID?): Flow<PagingData<RefuelEvent>>
 
-    fun getAllByYearMonth(year: Int, month: Int): Flow<List<RefuelEvent>>
+    /**
+     * Events of the given month.
+     *
+     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
+     *   (single car mode).
+     */
+    fun getAllByYearMonth(year: Int, month: Int, carId: UUID?): Flow<List<RefuelEvent>>
 
-    fun getAllWithinTime(start: LocalDate, end: LocalDate): Flow<List<RefuelEvent>>
+    /**
+     * Events whose date falls in the inclusive [start] to [end] range.
+     *
+     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
+     *   (single car mode).
+     */
+    fun getAllWithinTime(start: LocalDate, end: LocalDate, carId: UUID?): Flow<List<RefuelEvent>>
     suspend fun getById(id: UUID): RefuelEvent?
     suspend fun upsert(event: RefuelEvent)
     suspend fun update(event: RefuelEvent)

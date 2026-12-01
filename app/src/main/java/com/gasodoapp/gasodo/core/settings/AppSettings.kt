@@ -56,3 +56,12 @@ data class AppSettings(
     // endregion
 
 )
+
+/**
+ * Id used to scope event reads and writes.
+ *
+ * The selected car in multi car mode, `null` (no filter) otherwise, so single car mode keeps
+ * reading every stored event.
+ */
+val AppSettings.eventCarId: UUID?
+    get() = if (multiCarMode) selectedCarId else null

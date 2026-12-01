@@ -17,30 +17,31 @@ class RefuelRepositoryImpl @Inject constructor(
     private val dao: RefuelEventDao,
 ) : RefuelRepository {
 
-    override fun getAllByDatePaged(): Flow<PagingData<RefuelEvent>> {
+    override fun getAllByDatePaged(carId: UUID?): Flow<PagingData<RefuelEvent>> {
         return Pager(
             config = PagingConfig(
                 pageSize = 20,
                 enablePlaceholders = false,
                 prefetchDistance = 5
             ),
-            pagingSourceFactory = { dao.getAllOrderByDate() }
+            pagingSourceFactory = { dao.getAllOrderByDate(carId) }
         ).flow
     }
 
-    override fun getAllByYearMonth(year: Int, month: Int): Flow<List<RefuelEvent>> {
+    override fun getAllByYearMonth(year: Int, month: Int, carId: UUID?): Flow<List<RefuelEvent>> {
         val startDate = LocalDate.of(year, month, 1)
         // The range is inclusive on both ends, so end on the last day of the month.
         val endDate = startDate.plusMonths(1).minusDays(1)
 
-        return getAllWithinTime(startDate, endDate)
+        return getAllWithinTime(startDate, endDate, carId)
     }
 
     override fun getAllWithinTime(
         start: LocalDate,
-        end: LocalDate
+        end: LocalDate,
+        carId: UUID?
     ): Flow<List<RefuelEvent>> {
-        return dao.getAllInDateRange(start, end)
+        return dao.getAllInDateRange(start, end, carId)
     }
 
     override suspend fun getById(id: UUID): RefuelEvent? =

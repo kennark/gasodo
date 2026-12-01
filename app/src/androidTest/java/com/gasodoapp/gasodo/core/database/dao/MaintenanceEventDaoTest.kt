@@ -1,7 +1,9 @@
 package com.gasodoapp.gasodo.core.database.dao
 
+import androidx.paging.PagingSource
 import com.gasodoapp.gasodo.core.database.AppDatabase
 import com.gasodoapp.gasodo.core.database.InMemoryDatabaseRule
+import com.gasodoapp.gasodo.core.database.car
 import com.gasodoapp.gasodo.core.database.entity.UsedMaintenanceService
 import com.gasodoapp.gasodo.core.database.insertReturning
 import com.gasodoapp.gasodo.core.database.maintenanceEvent
@@ -142,8 +144,11 @@ class MaintenanceEventDaoTest {
             )
         )
 
-        val result =
-            dao.getAllInDateRange(LocalDate.of(2020, 1, 1), LocalDate.of(2030, 1, 1)).first()
+        val result = dao.getAllInDateRange(
+            LocalDate.of(2020, 1, 1),
+            LocalDate.of(2030, 1, 1),
+            carId = null
+        ).first()
 
         assertThat(result.map { it.event.id }).containsExactly(newer.id, older.id).inOrder()
         assertThat(result.last().services.map { it.serviceName }).containsExactly("Oil Change")
@@ -158,11 +163,106 @@ class MaintenanceEventDaoTest {
         dao.insert(maintenanceEvent(date = LocalDate.of(2025, 2, 10), mileage = 2_000L))
         dao.insert(maintenanceEvent(date = LocalDate.of(2025, 1, 31), mileage = 9_000L))
 
-        val result = dao.getAllInDateRange(start, end).first()
+        val result = dao.getAllInDateRange(start, end, carId = null).first()
 
         assertThat(result.map { it.event.base.mileage }).containsExactly(3_000L, 2_000L, 1_000L)
             .inOrder()
     }
+
+    // region Car scoping
+
+    @Test
+    fun getAllInDateRange_scopedToACarReturnsOnlyThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 3, 1)
+        val end = LocalDate.of(2025, 3, 31)
+        val forA =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        val result = dao.getAllInDateRange(start, end, carA.id).first()
+
+        assertThat(result.map { it.event.id }).containsExactly(forA.id)
+    }
+
+    @Test
+    fun getAllInDateRange_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 3, 1)
+        val end = LocalDate.of(2025, 3, 31)
+        val forA =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L, carId = carB.id)
+        val noCar = maintenanceEvent(date = LocalDate.of(2025, 3, 12), mileage = 3_000L)
+        dao.insertAll(listOf(forA, forB, noCar))
+
+        val result = dao.getAllInDateRange(start, end, null).first()
+
+        assertThat(result.map { it.event.id })
+            .containsExactly(noCar.id, forB.id, forA.id)
+            .inOrder()
+    }
+
+    @Test
+    fun getAllWithServiceTypesOrderByDate_scopedToACarReturnsOnlyThatCarsEvents():
+            Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val forA =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        val page = dao.getAllWithServiceTypesOrderByDate(carA.id).load(
+            PagingSource.LoadParams.Refresh(
+                key = null,
+                loadSize = 10,
+                placeholdersEnabled = false
+            )
+        )
+
+        val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
+        assertThat(ids).containsExactly(forA.id)
+    }
+
+    @Test
+    fun getAllWithServiceTypesOrderByDate_withANullCarIdReturnsEveryCarsEvents():
+            Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val forA =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        val page = dao.getAllWithServiceTypesOrderByDate(null).load(
+            PagingSource.LoadParams.Refresh(
+                key = null,
+                loadSize = 10,
+                placeholdersEnabled = false
+            )
+        )
+
+        val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
+        assertThat(ids).containsExactly(forB.id, forA.id).inOrder()
+    }
+
+    // endregion
 
     @Test
     fun update_replacesTheStoredValues(): Unit = runBlocking {

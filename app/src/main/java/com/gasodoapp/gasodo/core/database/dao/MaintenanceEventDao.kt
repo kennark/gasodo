@@ -50,17 +50,18 @@ interface MaintenanceEventDao {
     suspend fun deleteByIds(ids: Collection<UUID>)
 
     @Transaction
-    @Query("SELECT * FROM maintenance_events ORDER BY date DESC")
-    fun getAllWithServiceTypesOrderByDate(): PagingSource<Int, MaintenanceEventWithServices>
+    @Query("SELECT * FROM maintenance_events WHERE (:carId IS NULL OR car_id = :carId) ORDER BY date DESC")
+    fun getAllWithServiceTypesOrderByDate(carId: UUID?): PagingSource<Int, MaintenanceEventWithServices>
 
     @Transaction
     @Query("SELECT * FROM maintenance_events WHERE event_id = :id")
     suspend fun getByIdWithServiceTypes(id: UUID): MaintenanceEventWithServices?
 
     @Transaction
-    @Query("SELECT * FROM maintenance_events WHERE date BETWEEN :startRange AND :endRange ORDER BY mileage DESC")
+    @Query("SELECT * FROM maintenance_events WHERE date BETWEEN :startRange AND :endRange AND (:carId IS NULL OR car_id = :carId) ORDER BY mileage DESC")
     fun getAllInDateRange(
         startRange: LocalDate,
-        endRange: LocalDate
+        endRange: LocalDate,
+        carId: UUID?,
     ): Flow<List<MaintenanceEventWithServices>>
 }

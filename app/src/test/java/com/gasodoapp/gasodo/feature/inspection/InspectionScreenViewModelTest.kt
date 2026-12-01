@@ -1,3 +1,5 @@
+@file:Suppress("UnusedFlow")
+
 package com.gasodoapp.gasodo.feature.inspection
 
 import androidx.paging.PagingData
@@ -5,16 +7,20 @@ import com.gasodoapp.gasodo.core.database.entity.InspectionEvent
 import com.gasodoapp.gasodo.core.database.junctions.InspectionEventWithParts
 import com.gasodoapp.gasodo.core.database.repository.InspectionRepository
 import com.gasodoapp.gasodo.core.database.repository.SavedLocationRepository
+import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -35,6 +41,7 @@ class InspectionScreenViewModelTest {
     private lateinit var inspectionRepository: InspectionRepository
     private lateinit var locationRepository: SavedLocationRepository
     private lateinit var settingsRepository: SettingsRepository
+    private lateinit var settingsFlow: MutableStateFlow<AppSettings>
     private lateinit var viewModel: InspectionScreenViewModel
 
     @Before
@@ -43,8 +50,12 @@ class InspectionScreenViewModelTest {
         inspectionRepository = mockk(relaxed = true)
         locationRepository = mockk(relaxed = true)
         settingsRepository = mockk()
-        every { inspectionRepository.getAllByDatePaged() } returns
+        settingsFlow = MutableStateFlow(AppSettings())
+        every { inspectionRepository.getAllByDatePaged(any()) } returns
                 emptyFlow<PagingData<InspectionEventWithParts>>()
+        // `eventCarIdFlow` is an extension property on the interface, so it cannot be mocked: the
+        // real implementation is exercised by stubbing the `settings` flow it maps from.
+        every { settingsRepository.settings } returns settingsFlow
         every { settingsRepository.units } returns MutableStateFlow(Units())
         viewModel = InspectionScreenViewModel(
             inspectionRepository,
@@ -234,6 +245,73 @@ class InspectionScreenViewModelTest {
         coVerify(exactly = 1) { inspectionRepository.delete(eventWithParts.event) }
         coVerify(exactly = 0) { inspectionRepository.deleteByIds(any()) }
     }
+
+    // region Car scoping
+
+    @Test
+    fun `single car mode reads every event by passing a null car id`() = runTest {
+        // Arrange
+        backgroundScope.launch { viewModel.pagedItems.collect() }
+
+        // Act
+        advanceUntilIdle()
+
+        // Assert - null means "no filter", which is how single car mode behaves
+        verify(exactly = 1) { inspectionRepository.getAllByDatePaged(null) }
+    }
+
+    @Test
+    fun `multi car mode reads the selected car only`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        backgroundScope.launch { viewModel.pagedItems.collect() }
+
+        // Act
+        advanceUntilIdle()
+
+        // Assert
+        verify(exactly = 1) { inspectionRepository.getAllByDatePaged(carId) }
+        verify(exactly = 0) { inspectionRepository.getAllByDatePaged(null) }
+    }
+
+    @Test
+    fun `switching car rebuilds the pager with the newly selected car id`() = runTest {
+        // Arrange
+        val firstCar = UUID.randomUUID()
+        val secondCar = UUID.randomUUID()
+        backgroundScope.launch { viewModel.pagedItems.collect() }
+        advanceUntilIdle()
+        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = firstCar)
+        advanceUntilIdle()
+
+        // Act
+        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = secondCar)
+        advanceUntilIdle()
+
+        // Assert - flatMapLatest rebuilt the pager for the new car
+        verify(exactly = 1) { inspectionRepository.getAllByDatePaged(firstCar) }
+        verify(exactly = 1) { inspectionRepository.getAllByDatePaged(secondCar) }
+    }
+
+    @Test
+    fun `an unrelated settings change does not rebuild the pager`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        backgroundScope.launch { viewModel.pagedItems.collect() }
+        advanceUntilIdle()
+        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        advanceUntilIdle()
+
+        // Act - theme change leaves the resolved car id untouched
+        settingsFlow.value = settingsFlow.value.copy(useDynamicTheme = false)
+        advanceUntilIdle()
+
+        // Assert
+        verify(exactly = 1) { inspectionRepository.getAllByDatePaged(carId) }
+    }
+
+    // endregion
 
     // region Expansion
 

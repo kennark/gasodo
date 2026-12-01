@@ -7,6 +7,8 @@ import com.gasodoapp.gasodo.core.enums.units.Distance
 import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.enums.units.Liquid
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 /**
@@ -74,3 +76,10 @@ interface SettingsRepository {
      */
     suspend fun setFuelConsumption(unit: FuelConsumption)
 }
+
+/**
+ * [com.gasodoapp.gasodo.core.settings.AppSettings.eventCarId] as a flow, re-emitting only when the
+ * resolved car actually changes.
+ */
+val SettingsRepository.eventCarIdFlow: Flow<UUID?>
+    get() = settings.map { it.eventCarId }.distinctUntilChanged()

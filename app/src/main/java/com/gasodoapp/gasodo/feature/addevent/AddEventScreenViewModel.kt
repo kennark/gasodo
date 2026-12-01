@@ -31,6 +31,7 @@ import com.gasodoapp.gasodo.core.enums.InspectionStatus
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.core.settings.eventCarId
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
 import com.gasodoapp.gasodo.feature.navigation.ADD_EVENT_TYPE_ARG
 import com.gasodoapp.gasodo.feature.navigation.EDIT_EVENT_ID_ARG
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,7 +61,7 @@ class AddEventScreenViewModel @Inject constructor(
     private val eventRepository: EventRepository,
     private val locationRepository: SavedLocationRepository,
     private val maintenanceServiceTypeRepository: MaintenanceServiceTypeRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -144,6 +146,13 @@ class AddEventScreenViewModel @Inject constructor(
     private var baselineRefuelUiState: RefuelEventFormState = RefuelEventFormState()
     private var baselineMaintenanceUiState = MaintenanceEventFormState()
     private var baselineInspectionUiState = InspectionEventFormState()
+
+    /**
+     * Car of the event being edited, or `null` for a new event and for events stored before cars
+     * existed. Kept separate from the form state so re-saving an old event cannot move it to the
+     * car that happens to be selected now.
+     */
+    private var carIdOfEditedEvent: UUID? = null
 
     /**
      * Snapshot the current form contents so that [isFormDirty] reports false
@@ -285,7 +294,9 @@ class AddEventScreenViewModel @Inject constructor(
                 }
             } else {
                 mileageField.setTextAndPlaceCursorAtEnd(
-                    eventRepository.getHighestMileage()?.toString() ?: ""
+                    eventRepository.getHighestMileage(
+                        settingsRepository.settings.first().eventCarId
+                    )?.toString() ?: ""
                 )
             }
             captureDirtyBaseline()
@@ -329,6 +340,8 @@ class AddEventScreenViewModel @Inject constructor(
             maintenanceRepository.getByIdWithServiceTypes(id)
 
         if (eventWithServices != null) {
+            carIdOfEditedEvent = eventWithServices.event.base.carId
+
             _baseUiState.value = AddEventTypeFormState(
                 type = EventType.MAINTENANCE,
                 mileage = eventWithServices.event.base.mileage,
@@ -369,6 +382,8 @@ class AddEventScreenViewModel @Inject constructor(
             inspectionRepository.getByIdWithParts(id)
 
         if (eventWithParts != null) {
+            carIdOfEditedEvent = eventWithParts.event.base.carId
+
             _baseUiState.value = AddEventTypeFormState(
                 type = EventType.INSPECTION,
                 mileage = eventWithParts.event.base.mileage,
@@ -402,6 +417,8 @@ class AddEventScreenViewModel @Inject constructor(
         val event: RefuelEvent? = refuelRepository.getById(id)
 
         if (event != null) {
+            carIdOfEditedEvent = event.base.carId
+
             _baseUiState.value = AddEventTypeFormState(
                 type = EventType.REFUEL,
                 mileage = event.base.mileage,
@@ -602,12 +619,14 @@ class AddEventScreenViewModel @Inject constructor(
 
         // Validate, that there does not exist any event with higher mileage, but past date (give error on it)
         if (baseState.date != null && baseState.mileage != null) {
-            val higherEvent = eventRepository.getDateWithHigherMileage(baseState.mileage)
+            val carId = settingsRepository.settings.first().eventCarId
+
+            val higherEvent = eventRepository.getDateWithHigherMileage(baseState.mileage, carId)
             if (higherEvent != null) {
                 if (higherEvent.date < baseState.date)
                     return false
             }
-            val lowerEvent = eventRepository.getDateWithLowerMileage(baseState.mileage)
+            val lowerEvent = eventRepository.getDateWithLowerMileage(baseState.mileage, carId)
             if (lowerEvent != null) {
                 if (lowerEvent.date > baseState.date)
                     return false
@@ -621,12 +640,19 @@ class AddEventScreenViewModel @Inject constructor(
         refuelState: RefuelEventFormState,
         baseState: AddEventTypeFormState
     ) {
+        // Keep the car an edited event already belongs to instead of the one selected now.
+        val carId = if (id != null) {
+            carIdOfEditedEvent
+        } else {
+            settingsRepository.settings.first().eventCarId
+        }
+
         val baseColumns = BaseColumns(
             date = baseState.date,
             mileage = baseState.mileage,
             savedLocationId = baseState.location?.id,
-            notes = baseState.notes
-
+            notes = baseState.notes,
+            carId = carId
         )
 
         val event = RefuelEvent(
@@ -657,11 +683,19 @@ class AddEventScreenViewModel @Inject constructor(
                 storeInspectablePartIfNotExist(part)
         }
 
+        // Keep the car an edited event already belongs to instead of the one selected now.
+        val carId = if (id != null) {
+            carIdOfEditedEvent
+        } else {
+            settingsRepository.settings.first().eventCarId
+        }
+
         val baseColumns = BaseColumns(
             date = baseState.date,
             mileage = baseState.mileage,
             savedLocationId = baseState.location?.id,
-            notes = baseState.notes
+            notes = baseState.notes,
+            carId = carId
         )
 
         if (id != null) {
@@ -691,11 +725,19 @@ class AddEventScreenViewModel @Inject constructor(
                 storeMaintenanceServiceTypeIfNotExist(serviceType)
         }
 
+        // Keep the car an edited event already belongs to instead of the one selected now.
+        val carId = if (id != null) {
+            carIdOfEditedEvent
+        } else {
+            settingsRepository.settings.first().eventCarId
+        }
+
         val baseColumns = BaseColumns(
             date = baseState.date,
             mileage = baseState.mileage,
             savedLocationId = baseState.location?.id,
-            notes = baseState.notes
+            notes = baseState.notes,
+            carId = carId
         )
 
         val event = MaintenanceEvent(

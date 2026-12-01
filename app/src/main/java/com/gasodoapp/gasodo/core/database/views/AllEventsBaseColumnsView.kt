@@ -1,5 +1,6 @@
 package com.gasodoapp.gasodo.core.database.views
 
+import androidx.room.ColumnInfo
 import androidx.room.DatabaseView
 import com.gasodoapp.gasodo.core.enums.EventType
 import java.time.LocalDate
@@ -23,10 +24,10 @@ import java.util.UUID
 data class AllEventsBaseColumnsView(
     val id: UUID,
     val eventType: EventType,
-    val date: LocalDate?,
-    val mileage: Long?,
-    val savedLocationId: UUID?,
-    val photoUris: List<String>,
-    val notes: String,
-    val carId: UUID?,
+    @ColumnInfo("date") val date: LocalDate?,
+    @ColumnInfo("mileage") val mileage: Long?,
+    @ColumnInfo("saved_location_id") val savedLocationId: UUID?,
+    @ColumnInfo("photo_uris") val photoUris: List<String>,
+    @ColumnInfo("notes") val notes: String,
+    @ColumnInfo("car_id") val carId: UUID?,
 )

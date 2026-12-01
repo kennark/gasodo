@@ -12,8 +12,21 @@ import java.util.UUID
  * Repository interface for inspection events.
  */
 interface InspectionRepository {
-    fun getAll(): Flow<List<InspectionEvent>>
-    fun getAllByDatePaged(): Flow<PagingData<InspectionEventWithParts>>
+    /**
+     * Every stored event.
+     *
+     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
+     *   (single car mode).
+     */
+    fun getAll(carId: UUID?): Flow<List<InspectionEvent>>
+
+    /**
+     * Paged events ordered by date, newest first.
+     *
+     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
+     *   (single car mode).
+     */
+    fun getAllByDatePaged(carId: UUID?): Flow<PagingData<InspectionEventWithParts>>
     suspend fun getById(id: UUID): InspectionEvent?
     suspend fun getByIdWithParts(id: UUID): InspectionEventWithParts?
     suspend fun insert(event: InspectionEvent)
@@ -29,5 +42,16 @@ interface InspectionRepository {
         event: InspectionEvent,
         parts: Set<InspectablePart> = emptySet()
     )
-    fun getAllWithinTime(start: LocalDate, end: LocalDate): Flow<List<InspectionEventWithParts>>
+
+    /**
+     * Events whose date falls in the inclusive [start] to [end] range.
+     *
+     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
+     *   (single car mode).
+     */
+    fun getAllWithinTime(
+        start: LocalDate,
+        end: LocalDate,
+        carId: UUID?
+    ): Flow<List<InspectionEventWithParts>>
 }

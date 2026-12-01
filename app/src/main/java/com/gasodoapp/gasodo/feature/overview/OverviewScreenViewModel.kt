@@ -19,6 +19,7 @@ import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.core.settings.eventCarId
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
@@ -125,6 +127,19 @@ class OverviewScreenViewModel @Inject constructor(
     }
 
     /**
+     * Id of the car the statistics are scoped to, or `null` to cover every car.
+     *
+     * Unreadable preferences fall back to the defaults, like [applyDefaultTimePeriod] does: a
+     * corrupt settings file must not leave the screen stuck on its loading state. In single car
+     * mode this always resolves to `null`, which reads the events of every car.
+     */
+    private suspend fun currentCarId(): UUID? =
+        settingsRepository.settings
+            .catch { _ -> emit(AppSettings()) }
+            .first()
+            .eventCarId
+
+    /**
      * Moves the picker to the range [period] covers today and loads the data for it.
      */
     private fun selectTimePeriod(period: DefaultTimePeriod) {
@@ -182,11 +197,18 @@ class OverviewScreenViewModel @Inject constructor(
         loadInspectionData(start, end)
     }
 
+    /**
+     * Loads the refuels of the selected period.
+     *
+     * The events are scoped to the car the app currently shows; single car mode reads every event,
+     * including the ones recorded before cars existed.
+     */
     internal fun loadRefuelData(start: LocalDate?, end: LocalDate?) {
         viewModelScope.launch {
             if (start != null && end != null) {
                 _isLoading.value = true
-                refuelRepository.getAllWithinTime(start, end)
+                val carId = currentCarId()
+                refuelRepository.getAllWithinTime(start, end, carId)
                     .catch { _ ->
                         _refuelData.value = emptyList()
                         recalculateRefuelFigures(emptyList())
@@ -422,11 +444,18 @@ class OverviewScreenViewModel @Inject constructor(
     }.setScale(2, BigDecimalUtils.ROUNDING_MODE)
 
 
+    /**
+     * Loads the maintenance events of the selected period.
+     *
+     * The events are scoped to the car the app currently shows; single car mode reads every event,
+     * including the ones recorded before cars existed.
+     */
     internal fun loadMaintenanceData(start: LocalDate?, end: LocalDate?) {
         viewModelScope.launch {
             if (start != null && end != null) {
                 _isLoading.value = true
-                maintenanceRepository.getAllWithinTime(start, end)
+                val carId = currentCarId()
+                maintenanceRepository.getAllWithinTime(start, end, carId)
                     .catch { _ ->
                         calculateMaintenanceStatistics(emptyList())
                     }
@@ -453,11 +482,18 @@ class OverviewScreenViewModel @Inject constructor(
         )
     }
 
+    /**
+     * Loads the inspections of the selected period.
+     *
+     * The events are scoped to the car the app currently shows; single car mode reads every event,
+     * including the ones recorded before cars existed.
+     */
     internal fun loadInspectionData(start: LocalDate?, end: LocalDate?) {
         viewModelScope.launch {
             if (start != null && end != null) {
                 _isLoading.value = true
-                inspectionRepository.getAllWithinTime(start, end)
+                val carId = currentCarId()
+                inspectionRepository.getAllWithinTime(start, end, carId)
                     .catch { _ ->
                         calculateInspectionStatistics(emptyList())
                     }

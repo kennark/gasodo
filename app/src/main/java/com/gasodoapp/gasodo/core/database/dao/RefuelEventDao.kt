@@ -46,11 +46,15 @@ interface RefuelEventDao {
     @Query("DELETE FROM refuel_events WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: Collection<UUID>)
 
-    @Query("SELECT * FROM refuel_events ORDER BY date DESC")
-    fun getAllOrderByDate(): PagingSource<Int, RefuelEvent>
+    @Query("SELECT * FROM refuel_events WHERE (:carId IS NULL OR car_id = :carId) ORDER BY date DESC")
+    fun getAllOrderByDate(carId: UUID?): PagingSource<Int, RefuelEvent>
 
-    @Query("SELECT * FROM refuel_events WHERE date BETWEEN :startRange AND :endRange ORDER BY mileage DESC")
-    fun getAllInDateRange(startRange: LocalDate, endRange: LocalDate): Flow<List<RefuelEvent>>
+    @Query("SELECT * FROM refuel_events WHERE date BETWEEN :startRange AND :endRange AND (:carId IS NULL OR car_id = :carId) ORDER BY mileage DESC")
+    fun getAllInDateRange(
+        startRange: LocalDate,
+        endRange: LocalDate,
+        carId: UUID?,
+    ): Flow<List<RefuelEvent>>
 
     @Query("SELECT date, mileage FROM refuel_events WHERE mileage >= :mileage ORDER BY mileage ASC LIMIT 1")
     suspend fun getDateWithHigherMileage(mileage: Long): DateMileage?

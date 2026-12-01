@@ -1,7 +1,9 @@
 package com.gasodoapp.gasodo.core.database.dao
 
+import androidx.paging.PagingSource
 import com.gasodoapp.gasodo.core.database.AppDatabase
 import com.gasodoapp.gasodo.core.database.InMemoryDatabaseRule
+import com.gasodoapp.gasodo.core.database.car
 import com.gasodoapp.gasodo.core.database.entity.UsedInspectablePart
 import com.gasodoapp.gasodo.core.database.insertReturning
 import com.gasodoapp.gasodo.core.database.inspectablePart
@@ -93,7 +95,7 @@ class InspectionEventDaoTest {
     fun getAll_emitsEveryInspectionEvent(): Unit = runBlocking {
         dao.insertAll(listOf(inspectionEvent(), inspectionEvent()))
 
-        assertThat(dao.getAll().first()).hasSize(2)
+        assertThat(dao.getAll(null).first()).hasSize(2)
     }
 
     @Test
@@ -132,11 +134,121 @@ class InspectionEventDaoTest {
         dao.insertAll(listOf(lower, higher))
         usedPartDao.insert(UsedInspectablePart(inspectionEventId = higher.id, partId = part.id))
 
-        val result = dao.getAllInDateRange(start, end).first()
+        val result = dao.getAllInDateRange(start, end, carId = null).first()
 
         assertThat(result.map { it.event.base.mileage }).containsExactly(3_000L, 1_000L).inOrder()
         assertThat(result.first().parts.map { it.partName }).containsExactly("Undercarriage")
     }
+
+    // region Car scoping
+
+    @Test
+    fun getAll_scopedToACarReturnsOnlyThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val forA = inspectionEvent(mileage = 1_000L, carId = carA.id)
+        val forB = inspectionEvent(mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        assertThat(dao.getAll(carA.id).first().map { it.id }).containsExactly(forA.id)
+    }
+
+    @Test
+    fun getAll_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val forA = inspectionEvent(mileage = 1_000L, carId = carA.id)
+        val forB = inspectionEvent(mileage = 2_000L, carId = carB.id)
+        val noCar = inspectionEvent(mileage = 3_000L)
+        dao.insertAll(listOf(forA, forB, noCar))
+
+        assertThat(dao.getAll(null).first().map { it.id })
+            .containsExactly(forA.id, forB.id, noCar.id)
+    }
+
+    @Test
+    fun getAllInDateRange_scopedToACarReturnsOnlyThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 5, 1)
+        val end = LocalDate.of(2025, 5, 31)
+        val forA =
+            inspectionEvent(date = LocalDate.of(2025, 5, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            inspectionEvent(date = LocalDate.of(2025, 5, 11), mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        val result = dao.getAllInDateRange(start, end, carA.id).first()
+
+        assertThat(result.map { it.event.id }).containsExactly(forA.id)
+    }
+
+    @Test
+    fun getAllInDateRange_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 5, 1)
+        val end = LocalDate.of(2025, 5, 31)
+        val forA =
+            inspectionEvent(date = LocalDate.of(2025, 5, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            inspectionEvent(date = LocalDate.of(2025, 5, 11), mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        val result = dao.getAllInDateRange(start, end, null).first()
+
+        assertThat(result.map { it.event.base.mileage }).containsExactly(2_000L, 1_000L).inOrder()
+    }
+
+    @Test
+    fun getAllWithPartsOrderByDate_scopedToACarReturnsOnlyThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val forA =
+            inspectionEvent(date = LocalDate.of(2025, 5, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            inspectionEvent(date = LocalDate.of(2025, 5, 11), mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        val page = dao.getAllWithPartsOrderByDate(carA.id).load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
+        )
+
+        val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
+        assertThat(ids).containsExactly(forA.id)
+    }
+
+    @Test
+    fun getAllWithPartsOrderByDate_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val forA =
+            inspectionEvent(date = LocalDate.of(2025, 5, 10), mileage = 1_000L, carId = carA.id)
+        val forB =
+            inspectionEvent(date = LocalDate.of(2025, 5, 11), mileage = 2_000L, carId = carB.id)
+        dao.insertAll(listOf(forA, forB))
+
+        val page = dao.getAllWithPartsOrderByDate(null).load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
+        )
+
+        val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
+        assertThat(ids).containsExactly(forB.id, forA.id).inOrder()
+    }
+
+    // endregion
 
     @Test
     fun deleteByIds_withAnEmptyCollectionDeletesNothing(): Unit = runBlocking {

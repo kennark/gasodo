@@ -2,6 +2,7 @@ package com.gasodoapp.gasodo.core.database.dao
 
 import com.gasodoapp.gasodo.core.database.AppDatabase
 import com.gasodoapp.gasodo.core.database.InMemoryDatabaseRule
+import com.gasodoapp.gasodo.core.database.car
 import com.gasodoapp.gasodo.core.database.inspectionEvent
 import com.gasodoapp.gasodo.core.database.maintenanceEvent
 import com.gasodoapp.gasodo.core.database.refuelEvent
@@ -11,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
+import java.util.UUID
 
 /**
  * Tests [EventDao], which is the only DAO reading the hand written
@@ -34,19 +36,19 @@ class EventDaoTest {
         insertMaintenance(mileage = 5_000L, date = LocalDate.of(2025, 3, 1))
         insertInspection(mileage = 9_000L, date = LocalDate.of(2025, 6, 1))
 
-        assertThat(dao.getHighestMileage()).isEqualTo(9_000L)
+        assertThat(dao.getHighestMileage(null)).isEqualTo(9_000L)
     }
 
     @Test
     fun getHighestMileage_returnsValueOfTheOnlyEvent(): Unit = runBlocking {
         insertMaintenance(mileage = 42_000L)
 
-        assertThat(dao.getHighestMileage()).isEqualTo(42_000L)
+        assertThat(dao.getHighestMileage(null)).isEqualTo(42_000L)
     }
 
     @Test
     fun getHighestMileage_returnsNullWhenThereAreNoEvents(): Unit = runBlocking {
-        assertThat(dao.getHighestMileage()).isNull()
+        assertThat(dao.getHighestMileage(null)).isNull()
     }
 
     @Test
@@ -54,7 +56,7 @@ class EventDaoTest {
         insertRefuel(mileage = null)
         insertMaintenance(mileage = 2_500L)
 
-        assertThat(dao.getHighestMileage()).isEqualTo(2_500L)
+        assertThat(dao.getHighestMileage(null)).isEqualTo(2_500L)
     }
 
     @Test
@@ -62,7 +64,7 @@ class EventDaoTest {
         insertRefuel(mileage = null)
         insertInspection(mileage = null)
 
-        assertThat(dao.getHighestMileage()).isNull()
+        assertThat(dao.getHighestMileage(null)).isNull()
     }
 
     // endregion
@@ -75,7 +77,7 @@ class EventDaoTest {
         insertMaintenance(mileage = 6_000L, date = LocalDate.of(2025, 4, 1))
         insertInspection(mileage = 9_000L, date = LocalDate.of(2025, 6, 1))
 
-        val result = dao.getDateWithHigherMileage(5_000L)
+        val result = dao.getDateWithHigherMileage(5_000L, null)
 
         assertThat(result).isNotNull()
         assertThat(result!!.mileage).isEqualTo(6_000L)
@@ -87,7 +89,7 @@ class EventDaoTest {
         insertRefuel(mileage = 5_000L, date = LocalDate.of(2025, 2, 1))
         insertMaintenance(mileage = 5_500L, date = LocalDate.of(2025, 3, 1))
 
-        val result = dao.getDateWithHigherMileage(5_000L)
+        val result = dao.getDateWithHigherMileage(5_000L, null)
 
         assertThat(result!!.mileage).isEqualTo(5_500L)
     }
@@ -97,7 +99,7 @@ class EventDaoTest {
         insertRefuel(mileage = 6_000L, date = LocalDate.of(2025, 4, 1))
         insertInspection(mileage = 6_000L, date = LocalDate.of(2025, 2, 1))
 
-        val result = dao.getDateWithHigherMileage(5_000L)
+        val result = dao.getDateWithHigherMileage(5_000L, null)
 
         assertThat(result!!.mileage).isEqualTo(6_000L)
         assertThat(result.date).isEqualTo(LocalDate.of(2025, 2, 1))
@@ -108,7 +110,7 @@ class EventDaoTest {
         insertRefuel(mileage = 5_000L)
         insertInspection(mileage = 4_000L)
 
-        assertThat(dao.getDateWithHigherMileage(5_000L)).isNull()
+        assertThat(dao.getDateWithHigherMileage(5_000L, null)).isNull()
     }
 
     // endregion
@@ -121,7 +123,7 @@ class EventDaoTest {
         insertMaintenance(mileage = 4_000L, date = LocalDate.of(2025, 3, 1))
         insertInspection(mileage = 9_000L, date = LocalDate.of(2025, 6, 1))
 
-        val result = dao.getDateWithLowerMileage(5_000L)
+        val result = dao.getDateWithLowerMileage(5_000L, null)
 
         assertThat(result).isNotNull()
         assertThat(result!!.mileage).isEqualTo(4_000L)
@@ -133,7 +135,7 @@ class EventDaoTest {
         insertRefuel(mileage = 5_000L, date = LocalDate.of(2025, 2, 1))
         insertMaintenance(mileage = 4_500L, date = LocalDate.of(2025, 1, 15))
 
-        val result = dao.getDateWithLowerMileage(5_000L)
+        val result = dao.getDateWithLowerMileage(5_000L, null)
 
         assertThat(result!!.mileage).isEqualTo(4_500L)
     }
@@ -143,7 +145,7 @@ class EventDaoTest {
         insertRefuel(mileage = 2_000L, date = LocalDate.of(2025, 1, 1))
         insertInspection(mileage = 2_000L, date = LocalDate.of(2025, 1, 20))
 
-        val result = dao.getDateWithLowerMileage(5_000L)
+        val result = dao.getDateWithLowerMileage(5_000L, null)
 
         assertThat(result!!.mileage).isEqualTo(2_000L)
         assertThat(result.date).isEqualTo(LocalDate.of(2025, 1, 20))
@@ -154,7 +156,7 @@ class EventDaoTest {
         insertRefuel(mileage = 5_000L)
         insertInspection(mileage = 6_000L)
 
-        assertThat(dao.getDateWithLowerMileage(5_000L)).isNull()
+        assertThat(dao.getDateWithLowerMileage(5_000L, null)).isNull()
     }
 
     // endregion
@@ -208,27 +210,101 @@ class EventDaoTest {
 
     // endregion
 
+    // region car scoping
+
+    @Test
+    fun getHighestMileage_scopedToACarIgnoresTheOtherCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        insertRefuel(mileage = 1_000L, carId = carA.id)
+        insertMaintenance(mileage = 5_000L, carId = carA.id)
+        insertInspection(mileage = 90_000L, carId = carB.id)
+
+        assertThat(dao.getHighestMileage(carA.id)).isEqualTo(5_000L)
+        assertThat(dao.getHighestMileage(carB.id)).isEqualTo(90_000L)
+        // No filter, so the union returns the overall maximum
+        assertThat(dao.getHighestMileage(null)).isEqualTo(90_000L)
+    }
+
+    @Test
+    fun getDateWithHigherMileage_scopedToACarOnlyLooksAtThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        insertRefuel(mileage = 1_000L, date = LocalDate.of(2025, 1, 1), carId = carA.id)
+        // Closest higher mileage overall, but it belongs to the other car
+        insertMaintenance(mileage = 6_000L, date = LocalDate.of(2025, 4, 1), carId = carB.id)
+        insertInspection(mileage = 8_000L, date = LocalDate.of(2025, 6, 1), carId = carA.id)
+
+        val result = dao.getDateWithHigherMileage(5_000L, carA.id)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.mileage).isEqualTo(8_000L)
+        // Unfiltered, the other car's event is the closest one
+        assertThat(dao.getDateWithHigherMileage(5_000L, null)!!.mileage).isEqualTo(6_000L)
+    }
+
+    @Test
+    fun getDateWithLowerMileage_scopedToACarOnlyLooksAtThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        insertRefuel(mileage = 1_000L, date = LocalDate.of(2025, 1, 1), carId = carA.id)
+        // Closest lower mileage overall, but it belongs to the other car
+        insertMaintenance(mileage = 4_000L, date = LocalDate.of(2025, 3, 1), carId = carB.id)
+        insertInspection(mileage = 2_000L, date = LocalDate.of(2025, 2, 1), carId = carA.id)
+
+        val result = dao.getDateWithLowerMileage(5_000L, carA.id)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.mileage).isEqualTo(2_000L)
+        // Unfiltered, the other car's event is the closest one
+        assertThat(dao.getDateWithLowerMileage(5_000L, null)!!.mileage).isEqualTo(4_000L)
+    }
+
+    @Test
+    fun getHighestMileage_scopedToACarWithNoEventsReturnsNull(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        insertRefuel(mileage = 1_000L, carId = carB.id)
+
+        assertThat(dao.getHighestMileage(carA.id)).isNull()
+    }
+
+    // endregion
+
     // region helpers
 
     private suspend fun insertRefuel(
         mileage: Long?,
         date: LocalDate? = LocalDate.of(2025, 1, 1),
+        carId: UUID? = null,
     ) {
-        db.refuelEventDao().upsert(refuelEvent(mileage = mileage, date = date))
+        db.refuelEventDao().upsert(refuelEvent(mileage = mileage, date = date, carId = carId))
     }
 
     private suspend fun insertMaintenance(
         mileage: Long?,
         date: LocalDate? = LocalDate.of(2025, 1, 1),
+        carId: UUID? = null,
     ) {
-        db.maintenanceEventDao().insert(maintenanceEvent(mileage = mileage, date = date))
+        db.maintenanceEventDao()
+            .insert(maintenanceEvent(mileage = mileage, date = date, carId = carId))
     }
 
     private suspend fun insertInspection(
         mileage: Long?,
         date: LocalDate? = LocalDate.of(2025, 1, 1),
+        carId: UUID? = null,
     ) {
-        db.inspectionEventDao().insert(inspectionEvent(mileage = mileage, date = date))
+        db.inspectionEventDao()
+            .insert(inspectionEvent(mileage = mileage, date = date, carId = carId))
     }
 
     /**

@@ -16,6 +16,7 @@ import com.gasodoapp.gasodo.feature.about.AboutScreen
 import com.gasodoapp.gasodo.feature.addevent.AddEventScreen
 import com.gasodoapp.gasodo.feature.inspection.InspectionScreen
 import com.gasodoapp.gasodo.feature.maintenance.MaintenanceScreen
+import com.gasodoapp.gasodo.feature.manage.carselect.CarSelectScreen
 import com.gasodoapp.gasodo.feature.manage.inspectablepart.InspectablePartScreen
 import com.gasodoapp.gasodo.feature.manage.maintenanceservicetype.MaintenanceServiceTypeScreen
 import com.gasodoapp.gasodo.feature.manage.savedlocation.SavedLocationScreen
@@ -47,6 +48,10 @@ fun AppNavHost(
         Destinations.entries.forEach { destination ->
             composable(destination.route) {
                 when (destination) {
+                    Destinations.MANAGE_ACTIVE_CAR -> CarSelectScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+
                     Destinations.MANAGE_MAINTENANCE_SERVICE_TYPES -> MaintenanceServiceTypeScreen(
                         onBack = { navController.popBackStack() }
                     )

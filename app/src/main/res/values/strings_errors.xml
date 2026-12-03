@@ -26,5 +26,6 @@
     <string name="noun_service">service</string>
     <string name="noun_part">part</string>
     <string name="noun_location">location</string>
+    <string name="noun_car">car</string>
 
 </resources>

@@ -33,6 +33,10 @@ enum class Destinations(
         "manage/saved-locations",
         R.string.nav_manage_saved_locations
     ),
+    MANAGE_ACTIVE_CAR(
+        "manage/active-car",
+        R.string.nav_manage_active_car
+    ),
     SETTINGS(
         "settings",
         R.string.nav_settings

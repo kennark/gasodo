@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.OutlinedTextField
@@ -22,6 +21,9 @@ import com.gasodoapp.gasodo.ui.components.NoDataCard
  * @param key stable key for the lazy list, usually the entity id.
  * @param title display name of an entry.
  * @param notes optional secondary text shown under the title; blank values are hidden.
+ * @param selected whether an entry is the current choice, only meaningful with [onItemClick].
+ * @param onItemClick when supplied every row becomes selectable and shows a leading radio button,
+ * turning the list into a radio group. Screens that only edit and delete leave it `null`.
  */
 @Composable
 fun <T> CatalogueList(
@@ -37,11 +39,12 @@ fun <T> CatalogueList(
     onEditClick: (T) -> Unit,
     onDeleteClick: (T) -> Unit,
     modifier: Modifier = Modifier,
+    selected: (T) -> Boolean = { false },
+    onItemClick: ((T) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OutlinedTextField(
@@ -62,7 +65,9 @@ fun <T> CatalogueList(
                     title = title(item),
                     notes = notes(item),
                     onEditClick = { onEditClick(item) },
-                    onDeleteClick = { onDeleteClick(item) }
+                    onDeleteClick = { onDeleteClick(item) },
+                    selected = selected(item),
+                    onItemClick = onItemClick?.let { click -> { click(item) } }
                 )
             }
 

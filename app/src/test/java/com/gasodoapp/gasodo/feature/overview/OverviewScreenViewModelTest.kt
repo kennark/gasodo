@@ -254,7 +254,7 @@ class OverviewScreenViewModelTest {
     fun `loadRefuelData in multi car mode forwards the selected car id`() = runTest {
         // Arrange
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
 
         // Act
         viewModel.loadRefuelData(RANGE_START, RANGE_END)
@@ -282,7 +282,7 @@ class OverviewScreenViewModelTest {
     fun `loadMaintenanceData in multi car mode forwards the selected car id`() = runTest {
         // Arrange
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
 
         // Act
         viewModel.loadMaintenanceData(RANGE_START, RANGE_END)
@@ -312,7 +312,7 @@ class OverviewScreenViewModelTest {
     fun `loadInspectionData in multi car mode forwards the selected car id`() = runTest {
         // Arrange
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
 
         // Act
         viewModel.loadInspectionData(RANGE_START, RANGE_END)
@@ -328,7 +328,7 @@ class OverviewScreenViewModelTest {
     @Test
     fun `multi car mode without a selected car still reads every event`() = runTest {
         // Arrange - the user switched the mode on but has not picked a car yet
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = null)
+        settingsFlow.value = AppSettings(selectedCarId = null)
 
         // Act
         viewModel.loadRefuelData(RANGE_START, RANGE_END)

@@ -264,7 +264,7 @@ class MaintenanceScreenViewModelTest {
     fun `multi car mode reads the selected car only`() = runTest {
         // Arrange
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
         backgroundScope.launch { viewModel.pagedItems.collect() }
 
         // Act
@@ -282,11 +282,11 @@ class MaintenanceScreenViewModelTest {
         val secondCar = UUID.randomUUID()
         backgroundScope.launch { viewModel.pagedItems.collect() }
         advanceUntilIdle()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = firstCar)
+        settingsFlow.value = AppSettings(selectedCarId = firstCar)
         advanceUntilIdle()
 
         // Act
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = secondCar)
+        settingsFlow.value = AppSettings(selectedCarId = secondCar)
         advanceUntilIdle()
 
         // Assert - flatMapLatest rebuilt the pager for the new car
@@ -300,7 +300,7 @@ class MaintenanceScreenViewModelTest {
         val carId = UUID.randomUUID()
         backgroundScope.launch { viewModel.pagedItems.collect() }
         advanceUntilIdle()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
         advanceUntilIdle()
 
         // Act - theme change leaves the resolved car id untouched

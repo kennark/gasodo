@@ -59,7 +59,6 @@ class CarSelectScreenViewModelTest {
         settingsFlow = MutableStateFlow(AppSettings())
         every { settingsRepository.settings } returns settingsFlow
         coEvery { settingsRepository.setSelectedCarId(any()) } just runs
-        coEvery { settingsRepository.setMultiCarMode(any()) } just runs
 
         viewModel = CarSelectScreenViewModel(repository, settingsRepository)
     }
@@ -548,16 +547,6 @@ class CarSelectScreenViewModelTest {
         // Assert
         assertThat(viewModel.editor.value).isNull()
         coVerify(exactly = 0) { repository.insert(any()) }
-    }
-
-    @Test
-    fun `onEnableMultiCarMode enables multi car tracking`() = runTest {
-        // Act
-        viewModel.onEnableMultiCarMode()
-        advanceUntilIdle()
-
-        // Assert
-        coVerify(exactly = 1) { settingsRepository.setMultiCarMode(true) }
     }
 
     private fun makeCar(

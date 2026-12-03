@@ -71,8 +71,6 @@
     <!-- Active car block on the car screen -->
     <string name="manage_cars_active_title">Active car</string>
     <string name="manage_cars_active_none">No car selected yet</string>
-    <string name="manage_cars_single_mode_body">Multi car tracking is off, so the active car is not used yet and the app shows the events of every car. Turn it on to keep them apart.</string>
-    <string name="manage_cars_single_mode_action">Track multiple cars</string>
 
     <!-- Car editor dialog -->
     <string name="manage_cars_make">Make</string>

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -90,14 +89,12 @@ fun CarSelectScreen(
             cars = cars,
             activeCarName = activeCarName,
             selectedCarId = settings.selectedCarId,
-            multiCarMode = settings.multiCarMode,
             searchQuery = searchQuery,
             fuelTypeLabels = fuelTypeLabels,
             onSearchQueryChange = viewModel::onSearchQueryChange,
             onSelectClick = viewModel::onSelectClick,
             onEditClick = viewModel::onEditClick,
             onDeleteClick = viewModel::onDeleteClick,
-            onEnableMultiCarMode = viewModel::onEnableMultiCarMode,
             modifier = Modifier.padding(innerPadding)
         )
     }
@@ -136,14 +133,12 @@ private fun CarSelectContent(
     cars: List<Car>,
     activeCarName: String?,
     selectedCarId: UUID?,
-    multiCarMode: Boolean,
     searchQuery: String,
     fuelTypeLabels: Map<FuelType, String>,
     onSearchQueryChange: (String) -> Unit,
     onSelectClick: (Car) -> Unit,
     onEditClick: (Car) -> Unit,
     onDeleteClick: (Car) -> Unit,
-    onEnableMultiCarMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -154,8 +149,6 @@ private fun CarSelectContent(
     ) {
         ActiveCarCard(
             activeCarName = activeCarName,
-            multiCarMode = multiCarMode,
-            onEnableMultiCarMode = onEnableMultiCarMode,
         )
 
         CatalogueList(
@@ -185,8 +178,6 @@ private fun CarSelectContent(
 @Composable
 private fun ActiveCarCard(
     activeCarName: String?,
-    multiCarMode: Boolean,
-    onEnableMultiCarMode: () -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -214,13 +205,6 @@ private fun ActiveCarCard(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-            }
-
-            if (!multiCarMode) {
-                MediumLabelText(stringResource(R.string.manage_cars_single_mode_body))
-                FilledTonalButton(onClick = onEnableMultiCarMode) {
-                    Text(stringResource(R.string.manage_cars_single_mode_action))
-                }
             }
         }
     }
@@ -273,14 +257,12 @@ private fun CarSelectContentPreview() {
             cars = listOf(familyWagon, Car(name = "Commuter", make = "Toyota")),
             activeCarName = familyWagon.name,
             selectedCarId = familyWagon.id,
-            multiCarMode = true,
             searchQuery = "",
             fuelTypeLabels = FuelType.entries.associateWith { stringResource(it.labelRes) },
             onSearchQueryChange = {},
             onSelectClick = {},
             onEditClick = {},
             onDeleteClick = {},
-            onEnableMultiCarMode = {},
         )
     }
 }
@@ -293,14 +275,12 @@ private fun CarSelectContentSingleCarModePreview() {
             cars = listOf(Car(name = "Family Wagon", make = "Volvo", model = "V70")),
             activeCarName = null,
             selectedCarId = null,
-            multiCarMode = false,
             searchQuery = "",
             fuelTypeLabels = FuelType.entries.associateWith { stringResource(it.labelRes) },
             onSearchQueryChange = {},
             onSelectClick = {},
             onEditClick = {},
             onDeleteClick = {},
-            onEnableMultiCarMode = {},
         )
     }
 }
@@ -313,14 +293,12 @@ private fun CarSelectContentEmptyPreview() {
             cars = emptyList(),
             activeCarName = null,
             selectedCarId = null,
-            multiCarMode = true,
             searchQuery = "",
             fuelTypeLabels = FuelType.entries.associateWith { stringResource(it.labelRes) },
             onSearchQueryChange = {},
             onSelectClick = {},
             onEditClick = {},
             onDeleteClick = {},
-            onEnableMultiCarMode = {},
         )
     }
 }
@@ -335,13 +313,9 @@ private fun ActiveCarCardPreview() {
         ) {
             ActiveCarCard(
                 activeCarName = null,
-                multiCarMode = true,
-                onEnableMultiCarMode = {}
             )
             ActiveCarCard(
                 activeCarName = "Family Wagon",
-                multiCarMode = false,
-                onEnableMultiCarMode = {}
             )
         }
     }

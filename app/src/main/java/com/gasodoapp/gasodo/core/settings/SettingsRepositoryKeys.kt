@@ -19,7 +19,5 @@ object SettingsRepositoryKeys {
 
     val OVERVIEW_DEFAULT_TIME_PERIOD_KEY = stringPreferencesKey("overview_default_time_period")
 
-    val MULTI_CAR_MODE_KEY = booleanPreferencesKey("multi_car_mode")
-
     val SELECTED_CAR_ID_KEY = stringPreferencesKey("selected_car_id")
 }

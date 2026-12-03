@@ -57,7 +57,6 @@ class SettingsScreenViewModelTest {
         coEvery { repository.setFuelConsumption(any()) } just runs
         coEvery { repository.setDynamicTheme(any()) } just runs
         coEvery { repository.setOverviewDefaultTimePeriod(any()) } just runs
-        coEvery { repository.setMultiCarMode(any()) } just runs
         viewModel = SettingsScreenViewModel(repository)
     }
 
@@ -442,73 +441,4 @@ class SettingsScreenViewModelTest {
         coVerify(exactly = 0) { repository.setFuelConsumption(any()) }
     }
 
-    @Test
-    fun `multi car mode defaults to disabled`() = runTest {
-        // Arrange
-        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.settings.collect {}
-        }
-
-        // Act
-        advanceUntilIdle()
-
-        // Assert
-        assertThat(viewModel.settings.value.multiCarMode).isFalse()
-
-        job.cancel()
-    }
-
-    @Test
-    fun `stored multi car mode is exposed by the settings state`() = runTest {
-        // Arrange
-        stored.value = AppSettings(multiCarMode = true)
-        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.settings.collect {}
-        }
-
-        // Act
-        advanceUntilIdle()
-
-        // Assert
-        assertThat(viewModel.settings.value.multiCarMode).isTrue()
-
-        job.cancel()
-    }
-
-    @Test
-    fun `onMultiCarModeChange stores the value in the repository`() = runTest {
-        // Act
-        viewModel.onMultiCarModeChange(true)
-        advanceUntilIdle()
-
-        // Assert
-        coVerify(exactly = 1) { repository.setMultiCarMode(true) }
-    }
-
-    @Test
-    fun `onMultiCarModeChange false stores the value in the repository`() = runTest {
-        // Act
-        viewModel.onMultiCarModeChange(false)
-        advanceUntilIdle()
-
-        // Assert
-        coVerify(exactly = 1) { repository.setMultiCarMode(false) }
-    }
-
-    @Test
-    fun `onMultiCarModeChange does not touch the other preferences`() = runTest {
-        // Act
-        viewModel.onMultiCarModeChange(true)
-        advanceUntilIdle()
-
-        // Assert
-        coVerify(exactly = 0) { repository.setThemeMode(any()) }
-        coVerify(exactly = 0) { repository.setDynamicTheme(any()) }
-        coVerify(exactly = 0) { repository.setOverviewDefaultTimePeriod(any()) }
-        coVerify(exactly = 0) { repository.setDistanceUnit(any()) }
-        coVerify(exactly = 0) { repository.setLiquidUnit(any()) }
-        coVerify(exactly = 0) { repository.setCurrencySymbol(any()) }
-        coVerify(exactly = 0) { repository.setFuelConsumption(any()) }
-        coVerify(exactly = 0) { repository.setSelectedCarId(any()) }
-    }
 }

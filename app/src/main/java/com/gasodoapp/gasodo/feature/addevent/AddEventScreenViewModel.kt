@@ -31,7 +31,6 @@ import com.gasodoapp.gasodo.core.enums.InspectionStatus
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
-import com.gasodoapp.gasodo.core.settings.eventCarId
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
 import com.gasodoapp.gasodo.feature.navigation.ADD_EVENT_TYPE_ARG
 import com.gasodoapp.gasodo.feature.navigation.EDIT_EVENT_ID_ARG
@@ -295,7 +294,7 @@ class AddEventScreenViewModel @Inject constructor(
             } else {
                 mileageField.setTextAndPlaceCursorAtEnd(
                     eventRepository.getHighestMileage(
-                        settingsRepository.settings.first().eventCarId
+                        settingsRepository.settings.first().selectedCarId
                     )?.toString() ?: ""
                 )
             }
@@ -619,7 +618,7 @@ class AddEventScreenViewModel @Inject constructor(
 
         // Validate, that there does not exist any event with higher mileage, but past date (give error on it)
         if (baseState.date != null && baseState.mileage != null) {
-            val carId = settingsRepository.settings.first().eventCarId
+            val carId = settingsRepository.settings.first().selectedCarId
 
             val higherEvent = eventRepository.getDateWithHigherMileage(baseState.mileage, carId)
             if (higherEvent != null) {
@@ -644,7 +643,7 @@ class AddEventScreenViewModel @Inject constructor(
         val carId = if (id != null) {
             carIdOfEditedEvent
         } else {
-            settingsRepository.settings.first().eventCarId
+            settingsRepository.settings.first().selectedCarId
         }
 
         val baseColumns = BaseColumns(
@@ -687,7 +686,7 @@ class AddEventScreenViewModel @Inject constructor(
         val carId = if (id != null) {
             carIdOfEditedEvent
         } else {
-            settingsRepository.settings.first().eventCarId
+            settingsRepository.settings.first().selectedCarId
         }
 
         val baseColumns = BaseColumns(
@@ -729,7 +728,7 @@ class AddEventScreenViewModel @Inject constructor(
         val carId = if (id != null) {
             carIdOfEditedEvent
         } else {
-            settingsRepository.settings.first().eventCarId
+            settingsRepository.settings.first().selectedCarId
         }
 
         val baseColumns = BaseColumns(

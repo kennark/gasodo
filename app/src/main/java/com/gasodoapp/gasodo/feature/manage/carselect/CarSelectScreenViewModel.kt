@@ -45,8 +45,7 @@ class CarSelectScreenViewModel @Inject constructor(
     val pendingDelete: StateFlow<CarDeleteRequest?> = _pendingDelete.asStateFlow()
 
     /**
-     * Current preferences. Read for the active car and for the single car mode flag, which decides
-     * whether that selection has any effect on the rest of the app.
+     * Current preferences. Read for the active car.
      */
     val settings: StateFlow<AppSettings> =
         settingsRepository.settings
@@ -114,15 +113,6 @@ class CarSelectScreenViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Turns multi car tracking on, so the active car starts scoping the event lists.
-     */
-    fun onEnableMultiCarMode() {
-        viewModelScope.launch {
-            settingsRepository.setMultiCarMode(true)
-        }
-    }
-
     fun onCreateClick() {
         _editor.value = CarEditorState()
     }
@@ -179,8 +169,7 @@ class CarSelectScreenViewModel @Inject constructor(
      * Validates and persists the editor contents, then closes the dialog.
      *
      * Does nothing but set [CarEditorState.nameError] when the name is blank or taken by another
-     * car. The first car ever created also becomes the active one, so enabling multi car mode never
-     * starts from a "no selection" state.
+     * car. The first car ever created also becomes the active one.
      */
     fun onEditorConfirm() {
         val current = _editor.value ?: return

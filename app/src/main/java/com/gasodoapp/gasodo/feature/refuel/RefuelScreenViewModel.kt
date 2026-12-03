@@ -18,7 +18,7 @@ import com.gasodoapp.gasodo.core.selection.selectItem
 import com.gasodoapp.gasodo.core.selection.toggleItem
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
-import com.gasodoapp.gasodo.core.settings.eventCarIdFlow
+import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -48,7 +48,7 @@ class RefuelScreenViewModel @Inject constructor(
      * existed.
      */
     val pagedItems: Flow<PagingData<RefuelEvent>> =
-        settingsRepository.eventCarIdFlow
+        settingsRepository.selectedCarIdFlow
             .flatMapLatest { carId -> refuelRepository.getAllByDatePaged(carId) }
             .cachedIn(viewModelScope)
 

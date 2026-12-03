@@ -82,7 +82,6 @@ fun SettingsScreen(
             onDynamicThemeSwitch = viewModel::onDynamicThemeChange,
             onFuelConsumptionUnitChange = viewModel::onFuelConsumptionUnitChange,
             onOverviewDefaultTimePeriodChange = viewModel::onOverviewDefaultTimePeriodChange,
-            onMultiCarModeChange = viewModel::onMultiCarModeChange,
             modifier = Modifier.padding(innerPadding),
         )
     }
@@ -99,7 +98,6 @@ private fun SettingsContent(
     onDynamicThemeSwitch: (Boolean) -> Unit,
     onFuelConsumptionUnitChange: (FuelConsumption) -> Unit,
     onOverviewDefaultTimePeriodChange: (DefaultTimePeriod) -> Unit,
-    onMultiCarModeChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -129,14 +127,6 @@ private fun SettingsContent(
                 selected = settings.overviewDefaultTimePeriod,
                 optionLabel = { it.label() },
                 onSelect = onOverviewDefaultTimePeriodChange,
-            )
-        }
-
-        SettingsCard(title = stringResource(R.string.settings_cars)) {
-            RowOfTextAndSwitch(
-                text = stringResource(R.string.settings_multi_car_mode),
-                checked = settings.multiCarMode,
-                onCheckedChange = onMultiCarModeChange,
             )
         }
 
@@ -324,26 +314,6 @@ private fun SettingsContentSystemPreview() {
             onDynamicThemeSwitch = {},
             onFuelConsumptionUnitChange = {},
             onOverviewDefaultTimePeriodChange = {},
-            onMultiCarModeChange = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun SettingsContentMultiCarPreview() {
-    GasodoTheme(darkTheme = false) {
-        SettingsContent(
-            settings = AppSettings(multiCarMode = true),
-            units = Units(),
-            onThemeModeChange = {},
-            onDistanceUnitChange = {},
-            onLiquidUnitChange = {},
-            onCurrencyUnitChange = {},
-            onDynamicThemeSwitch = {},
-            onFuelConsumptionUnitChange = {},
-            onOverviewDefaultTimePeriodChange = {},
-            onMultiCarModeChange = {},
         )
     }
 }
@@ -362,7 +332,6 @@ private fun SettingsContentLightPreview() {
             onDynamicThemeSwitch = {},
             onFuelConsumptionUnitChange = {},
             onOverviewDefaultTimePeriodChange = {},
-            onMultiCarModeChange = {},
         )
     }
 }
@@ -381,7 +350,6 @@ private fun SettingsContentDarkPreview() {
             onDynamicThemeSwitch = {},
             onFuelConsumptionUnitChange = {},
             onOverviewDefaultTimePeriodChange = {},
-            onMultiCarModeChange = {},
         )
     }
 }
@@ -400,7 +368,6 @@ private fun SettingsContentImperialUnitsPreview() {
             onDynamicThemeSwitch = {},
             onFuelConsumptionUnitChange = {},
             onOverviewDefaultTimePeriodChange = {},
-            onMultiCarModeChange = {},
         )
     }
 }

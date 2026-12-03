@@ -15,7 +15,6 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DISTANCE_UNIT_K
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DYNAMIC_THEME_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.FUEL_CONSUMPTION_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.LIQUID_UNIT_KEY
-import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.MULTI_CAR_MODE_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.OVERVIEW_DEFAULT_TIME_PERIOD_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.SELECTED_CAR_ID_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.THEME_MODE_KEY
@@ -581,44 +580,6 @@ class SettingsRepositoryImplTest {
     }
 
     @Test
-    fun `multi car mode defaults to disabled`() = runTest {
-        // Act
-        val settings = repository.settings.first()
-
-        // Assert
-        assertThat(settings.multiCarMode).isFalse()
-    }
-
-    @Test
-    fun `setMultiCarMode true is emitted by the settings flow`() = runTest {
-        // Act
-        repository.setMultiCarMode(true)
-        val settings = repository.settings.first()
-
-        // Assert
-        assertThat(settings.multiCarMode).isTrue()
-    }
-
-    @Test
-    fun `setMultiCarMode overwrites the previously stored value`() = runTest {
-        // Act
-        repository.setMultiCarMode(true)
-        repository.setMultiCarMode(false)
-        val settings = repository.settings.first()
-
-        // Assert
-        assertThat(settings.multiCarMode).isFalse()
-    }
-
-    /**
-     * Guards the persisted key name, so a rename does not silently reset every user's choice.
-     */
-    @Test
-    fun `the multi car mode is stored under the multi_car_mode key`() {
-        assertThat(MULTI_CAR_MODE_KEY.name).isEqualTo("multi_car_mode")
-    }
-
-    @Test
     fun `selected car defaults to null`() = runTest {
         // Act
         val settings = repository.settings.first()
@@ -707,7 +668,6 @@ class SettingsRepositoryImplTest {
         repository.setDistanceUnit(Distance.MILE)
 
         // Act
-        repository.setMultiCarMode(true)
         repository.setSelectedCarId(UUID.randomUUID())
         val settings = repository.settings.first()
         val units = repository.units.first()
@@ -717,14 +677,12 @@ class SettingsRepositoryImplTest {
         assertThat(settings.useDynamicTheme).isFalse()
         assertThat(settings.overviewDefaultTimePeriod).isEqualTo(DefaultTimePeriod.YEAR)
         assertThat(units.distance).isEqualTo(Distance.MILE)
-        assertThat(settings.multiCarMode).isTrue()
     }
 
     @Test
     fun `storing the other preferences does not change the car settings`() = runTest {
         // Arrange
         val carId = UUID.randomUUID()
-        repository.setMultiCarMode(true)
         repository.setSelectedCarId(carId)
 
         // Act
@@ -735,7 +693,6 @@ class SettingsRepositoryImplTest {
         val settings = repository.settings.first()
 
         // Assert
-        assertThat(settings.multiCarMode).isTrue()
         assertThat(settings.selectedCarId).isEqualTo(carId)
     }
 }

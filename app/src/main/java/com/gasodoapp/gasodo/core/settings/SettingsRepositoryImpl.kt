@@ -15,7 +15,6 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DISTANCE_UNIT_K
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DYNAMIC_THEME_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.FUEL_CONSUMPTION_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.LIQUID_UNIT_KEY
-import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.MULTI_CAR_MODE_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.OVERVIEW_DEFAULT_TIME_PERIOD_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.SELECTED_CAR_ID_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.THEME_MODE_KEY
@@ -42,7 +41,6 @@ class SettingsRepositoryImpl @Inject constructor(
                     overviewDefaultTimePeriod = DefaultTimePeriod.fromName(
                         preferences[OVERVIEW_DEFAULT_TIME_PERIOD_KEY]
                     ),
-                    multiCarMode = preferences[MULTI_CAR_MODE_KEY] ?: false,
                     selectedCarId = preferences[SELECTED_CAR_ID_KEY].toUuidOrNull(),
                 )
             }
@@ -97,12 +95,6 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setFuelConsumption(unit: FuelConsumption) {
         dataStore.edit { preferences ->
             preferences[FUEL_CONSUMPTION_KEY] = unit.name
-        }
-    }
-
-    override suspend fun setMultiCarMode(enabled: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[MULTI_CAR_MODE_KEY] = enabled
         }
     }
 

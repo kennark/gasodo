@@ -70,9 +70,6 @@ class AddEventScreenViewModelTest {
 
     /**
      * General preferences the ViewModel reads to resolve the car an event belongs to.
-     *
-     * Exposed as a field so tests can move the app between single and multi car mode, or switch
-     * the selected car, before the ViewModel resolves `eventCarId`.
      */
     private lateinit var settingsFlow: MutableStateFlow<AppSettings>
 
@@ -1192,10 +1189,10 @@ class AddEventScreenViewModelTest {
     // region Car scoping
 
     @Test
-    fun `storeRefuelEvent in multi car mode assigns the selected car`() = runTest {
+    fun `storeRefuelEvent assigns the selected car`() = runTest {
         // Given
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
         val baseState = AddEventTypeFormState(
             date = LocalDate.now(),
             mileage = 1234,
@@ -1216,8 +1213,8 @@ class AddEventScreenViewModelTest {
     }
 
     @Test
-    fun `storeRefuelEvent in single car mode leaves the car empty`() = runTest {
-        // Given - the default settings are single car mode
+    fun `storeRefuelEvent without selected car leaves the car empty`() = runTest {
+        // Given
         val baseState = AddEventTypeFormState(
             date = LocalDate.now(),
             mileage = 1234,
@@ -1231,17 +1228,17 @@ class AddEventScreenViewModelTest {
         // When
         viewModel.storeRefuelEvent(refuelState, baseState)
 
-        // Then - no car is set, so the event stays visible in single car mode
+        // Then - no car is set, so the event stays visible
         coVerify(exactly = 1) {
             refuelRepository.upsert(event = match { it.base.carId == null })
         }
     }
 
     @Test
-    fun `storeMaintenanceEvent in multi car mode assigns the selected car`() = runTest {
+    fun `storeMaintenanceEvent assigns the selected car`() = runTest {
         // Given
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
         val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1500)
         val serviceType = MaintenanceServiceType(serviceName = "Oil Change")
         val maintenanceState = MaintenanceEventFormState(doneWork = setOf(serviceType))
@@ -1261,7 +1258,7 @@ class AddEventScreenViewModelTest {
     }
 
     @Test
-    fun `storeMaintenanceEvent in single car mode leaves the car empty`() = runTest {
+    fun `storeMaintenanceEvent without selected car leaves the car empty`() = runTest {
         // Given
         val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1500)
         val maintenanceState = MaintenanceEventFormState()
@@ -1281,10 +1278,10 @@ class AddEventScreenViewModelTest {
     }
 
     @Test
-    fun `storeInspectionEvent in multi car mode assigns the selected car`() = runTest {
+    fun `storeInspectionEvent assigns the selected car`() = runTest {
         // Given
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
         val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1234)
         val inspectionState = InspectionEventFormState(status = InspectionStatus.PASS)
 
@@ -1303,7 +1300,7 @@ class AddEventScreenViewModelTest {
     }
 
     @Test
-    fun `storeInspectionEvent in single car mode leaves the car empty`() = runTest {
+    fun `storeInspectionEvent without selected car leaves the car empty`() = runTest {
         // Given
         val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1234)
         val inspectionState = InspectionEventFormState(status = InspectionStatus.PASS)
@@ -1340,7 +1337,7 @@ class AddEventScreenViewModelTest {
             paymentMethod = null,
             fullFillUp = false
         )
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = otherCarId)
+        settingsFlow.value = AppSettings(selectedCarId = otherCarId)
 
         val editViewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -1394,7 +1391,7 @@ class AddEventScreenViewModelTest {
                     ),
                     services = emptyList()
                 )
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = otherCarId)
+        settingsFlow.value = AppSettings(selectedCarId = otherCarId)
 
         val editViewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -1452,7 +1449,7 @@ class AddEventScreenViewModelTest {
                     ),
                     parts = emptyList()
                 )
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = otherCarId)
+        settingsFlow.value = AppSettings(selectedCarId = otherCarId)
 
         val editViewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -1491,9 +1488,9 @@ class AddEventScreenViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `the mileage auto-fill reads the highest mileage of the selected car`() = runTest {
-        // Given - multi car mode with a car selected before the form opens
+        // Given - a car selected before the form opens
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
         coEvery { eventRepository.getHighestMileage(carId) } returns 4242L
 
         // When
@@ -1517,8 +1514,8 @@ class AddEventScreenViewModelTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `the mileage auto-fill reads every car in single car mode`() = runTest {
-        // Given - the default settings are single car mode
+    fun `the mileage auto-fill reads every car without a selected one`() = runTest {
+        // Given
         coEvery { eventRepository.getHighestMileage(null) } returns 4242L
 
         // When
@@ -1543,7 +1540,7 @@ class AddEventScreenViewModelTest {
     fun `validateBaseValues scopes the lookups to the selected car`() = runTest {
         // Given
         val carId = UUID.randomUUID()
-        settingsFlow.value = AppSettings(multiCarMode = true, selectedCarId = carId)
+        settingsFlow.value = AppSettings(selectedCarId = carId)
         val mileage = 1000L
         val state = AddEventTypeFormState(mileage = mileage, date = LocalDate.now())
         coEvery { eventRepository.getDateWithHigherMileage(mileage, carId) } returns null
@@ -1561,7 +1558,7 @@ class AddEventScreenViewModelTest {
     }
 
     @Test
-    fun `validateBaseValues reads every car in single car mode`() = runTest {
+    fun `validateBaseValues reads every car without selected car`() = runTest {
         // Given
         val mileage = 1000L
         val state = AddEventTypeFormState(mileage = mileage, date = LocalDate.now())

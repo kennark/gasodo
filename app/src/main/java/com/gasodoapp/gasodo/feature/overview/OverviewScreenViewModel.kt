@@ -19,7 +19,6 @@ import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
-import com.gasodoapp.gasodo.core.settings.eventCarId
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -137,7 +136,7 @@ class OverviewScreenViewModel @Inject constructor(
         settingsRepository.settings
             .catch { _ -> emit(AppSettings()) }
             .first()
-            .eventCarId
+            .selectedCarId
 
     /**
      * Moves the picker to the range [period] covers today and loads the data for it.

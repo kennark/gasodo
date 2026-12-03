@@ -47,11 +47,6 @@ interface SettingsRepository {
     suspend fun setOverviewDefaultTimePeriod(period: DefaultTimePeriod)
 
     /**
-     * Stores whether the app keeps the events of more than one car.
-     */
-    suspend fun setMultiCarMode(enabled: Boolean)
-
-    /**
      * Stores the id of the car the app shows events for, or `null` to clear the selection.
      */
     suspend fun setSelectedCarId(id: UUID?)
@@ -78,8 +73,8 @@ interface SettingsRepository {
 }
 
 /**
- * [com.gasodoapp.gasodo.core.settings.AppSettings.eventCarId] as a flow, re-emitting only when the
+ * [com.gasodoapp.gasodo.core.settings.AppSettings.selectedCarId] as a flow, re-emitting only when the
  * resolved car actually changes.
  */
-val SettingsRepository.eventCarIdFlow: Flow<UUID?>
-    get() = settings.map { it.eventCarId }.distinctUntilChanged()
+val SettingsRepository.selectedCarIdFlow: Flow<UUID?>
+    get() = settings.map { it.selectedCarId }.distinctUntilChanged()

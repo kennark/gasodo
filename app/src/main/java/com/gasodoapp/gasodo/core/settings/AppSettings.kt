@@ -36,32 +36,15 @@ data class AppSettings(
     // endregion
 
     // region cars
-    /**
-     * Whether the app stores the events of more than one car on the device.
-     *
-     * Defaults to `false`: unless the user opts in, the app behaves exactly as it did before cars
-     * existed, so nothing already stored has to be assigned to a car.
-     */
-    val multiCarMode: Boolean = false,
 
     /**
      * Id of the [com.gasodoapp.gasodo.core.database.entity.Car] the app currently shows events for.
      *
      * Defaults to `null`, which covers both "the user has not picked a car yet" and "no car has
-     * been created yet". Single car mode relies on that: the selection can stay empty while the
-     * user keeps logging events.
+     * been created yet".
      */
     val selectedCarId: UUID? = null,
 
     // endregion
 
 )
-
-/**
- * Id used to scope event reads and writes.
- *
- * The selected car in multi car mode, `null` (no filter) otherwise, so single car mode keeps
- * reading every stored event.
- */
-val AppSettings.eventCarId: UUID?
-    get() = if (multiCarMode) selectedCarId else null

@@ -123,13 +123,15 @@ class RepositoryDatabaseTest {
         val repository = maintenanceRepository()
         val oil =
             db.maintenanceServiceTypeDao().insertReturning(serviceType(serviceName = "Oil Change"))
-        val event = maintenanceEvent(date = LocalDate.of(2025, 3, 15))
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        val event = maintenanceEvent(date = LocalDate.of(2025, 3, 15), carId = car.id)
         repository.insertWithUsedServices(event, setOf(oil))
 
         val result = repository.getAllWithinTime(
             start = LocalDate.of(2025, 3, 1),
             end = LocalDate.of(2025, 3, 31),
-            carId = null,
+            carId = car.id,
         ).first()
 
         assertThat(result).hasSize(1)
@@ -202,10 +204,10 @@ class RepositoryDatabaseTest {
         )
 
         val forCarA = repository.getAllWithinTime(start, end, carA.id).first()
-        val unfiltered = repository.getAllWithinTime(start, end, null).first()
 
         assertThat(forCarA.map { it.base.mileage }).containsExactly(1_000L)
-        assertThat(unfiltered.map { it.base.mileage }).containsExactly(2_000L, 1_000L).inOrder()
+        // `car_id = NULL` never matches, so no car id reads nothing
+        assertThat(repository.getAllWithinTime(start, end, null).first()).isEmpty()
     }
 
     @Test
@@ -231,10 +233,10 @@ class RepositoryDatabaseTest {
         db.maintenanceEventDao().insertAll(listOf(forA, forB))
 
         val scoped = repository.getAllWithinTime(start, end, carA.id).first()
-        val unfiltered = repository.getAllWithinTime(start, end, null).first()
 
         assertThat(scoped.map { it.event.id }).containsExactly(forA.id)
-        assertThat(unfiltered.map { it.event.id }).containsExactly(forA.id, forB.id)
+        // `car_id = NULL` never matches, so no car id reads nothing
+        assertThat(repository.getAllWithinTime(start, end, null).first()).isEmpty()
     }
 
     @Test
@@ -260,14 +262,14 @@ class RepositoryDatabaseTest {
             db.inspectionEventDao().insertAll(listOf(forA, forB))
 
             val scoped = repository.getAllWithinTime(start, end, carA.id).first()
-            val unfiltered = repository.getAllWithinTime(start, end, null).first()
 
             assertThat(scoped.map { it.event.id }).containsExactly(forA.id)
-            assertThat(unfiltered.map { it.event.id }).containsExactly(forA.id, forB.id)
+            // `car_id = NULL` never matches, so no car id reads nothing
+            assertThat(repository.getAllWithinTime(start, end, null).first()).isEmpty()
         }
 
     @Test
-    fun eventRepository_getHighestMileage_ignoresUnscopedCarsInMultiCarMode(): Unit =
+    fun eventRepository_getHighestMileage_readsOnlyTheScopedCarsEvents(): Unit =
         runBlocking {
             val repository = EventRepositoryImpl(db.eventDao())
             val carA = car(name = "Car A")
@@ -278,7 +280,9 @@ class RepositoryDatabaseTest {
             db.maintenanceEventDao().insert(maintenanceEvent(mileage = 50_000L, carId = carB.id))
 
             assertThat(repository.getHighestMileage(carA.id)).isEqualTo(1_000L)
-            assertThat(repository.getHighestMileage(null)).isEqualTo(50_000L)
+            assertThat(repository.getHighestMileage(carB.id)).isEqualTo(50_000L)
+            // `car_id = NULL` never matches, so no car id reads no mileage at all
+            assertThat(repository.getHighestMileage(null)).isNull()
         }
 
     // endregion

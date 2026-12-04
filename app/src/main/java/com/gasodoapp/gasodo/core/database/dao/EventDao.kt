@@ -10,12 +10,12 @@ import java.util.UUID
  */
 @Dao
 interface EventDao {
-    @Query("SELECT mileage FROM alleventsbasecolumnsview WHERE (:carId IS NULL OR car_id = :carId) ORDER BY mileage DESC LIMIT 1")
+    @Query("SELECT mileage FROM alleventsbasecolumnsview WHERE car_id = :carId ORDER BY mileage DESC LIMIT 1")
     suspend fun getHighestMileage(carId: UUID?): Long?
 
-    @Query("SELECT date, mileage FROM alleventsbasecolumnsview WHERE mileage > :mileage AND (:carId IS NULL OR car_id = :carId) ORDER BY mileage ASC, date ASC LIMIT 1")
+    @Query("SELECT date, mileage FROM alleventsbasecolumnsview WHERE mileage > :mileage AND car_id = :carId ORDER BY mileage ASC, date ASC LIMIT 1")
     suspend fun getDateWithHigherMileage(mileage: Long, carId: UUID?): DateMileage?
 
-    @Query("SELECT date, mileage FROM alleventsbasecolumnsview WHERE mileage < :mileage AND (:carId IS NULL OR car_id = :carId) ORDER BY mileage DESC, date DESC LIMIT 1")
+    @Query("SELECT date, mileage FROM alleventsbasecolumnsview WHERE mileage < :mileage AND car_id = :carId ORDER BY mileage DESC, date DESC LIMIT 1")
     suspend fun getDateWithLowerMileage(mileage: Long, carId: UUID?): DateMileage?
 }

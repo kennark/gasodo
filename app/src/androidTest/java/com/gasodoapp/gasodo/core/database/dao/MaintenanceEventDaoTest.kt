@@ -134,8 +134,12 @@ class MaintenanceEventDaoTest {
     fun getAllWithServiceTypesOrderByDate_returnsEachEventWithItsServices(): Unit = runBlocking {
         val oil =
             db.maintenanceServiceTypeDao().insertReturning(serviceType(serviceName = "Oil Change"))
-        val older = maintenanceEvent(date = LocalDate.of(2025, 1, 1), mileage = 1_000L)
-        val newer = maintenanceEvent(date = LocalDate.of(2025, 6, 1), mileage = 2_000L)
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        val older =
+            maintenanceEvent(date = LocalDate.of(2025, 1, 1), mileage = 1_000L, carId = car.id)
+        val newer =
+            maintenanceEvent(date = LocalDate.of(2025, 6, 1), mileage = 2_000L, carId = car.id)
         dao.insertAll(listOf(older, newer))
         usedServiceDao.insert(
             UsedMaintenanceService(
@@ -147,7 +151,7 @@ class MaintenanceEventDaoTest {
         val result = dao.getAllInDateRange(
             LocalDate.of(2020, 1, 1),
             LocalDate.of(2030, 1, 1),
-            carId = null
+            car.id
         ).first()
 
         assertThat(result.map { it.event.id }).containsExactly(newer.id, older.id).inOrder()
@@ -156,14 +160,28 @@ class MaintenanceEventDaoTest {
 
     @Test
     fun getAllInDateRange_isInclusiveOnBothBoundsAndOrderedByMileageDesc(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
         val start = LocalDate.of(2025, 2, 1)
         val end = LocalDate.of(2025, 2, 28)
-        dao.insert(maintenanceEvent(date = start, mileage = 1_000L))
-        dao.insert(maintenanceEvent(date = end, mileage = 3_000L))
-        dao.insert(maintenanceEvent(date = LocalDate.of(2025, 2, 10), mileage = 2_000L))
-        dao.insert(maintenanceEvent(date = LocalDate.of(2025, 1, 31), mileage = 9_000L))
+        dao.insert(maintenanceEvent(date = start, mileage = 1_000L, carId = car.id))
+        dao.insert(maintenanceEvent(date = end, mileage = 3_000L, carId = car.id))
+        dao.insert(
+            maintenanceEvent(
+                date = LocalDate.of(2025, 2, 10),
+                mileage = 2_000L,
+                carId = car.id
+            )
+        )
+        dao.insert(
+            maintenanceEvent(
+                date = LocalDate.of(2025, 1, 31),
+                mileage = 9_000L,
+                carId = car.id
+            )
+        )
 
-        val result = dao.getAllInDateRange(start, end, carId = null).first()
+        val result = dao.getAllInDateRange(start, end, car.id).first()
 
         assertThat(result.map { it.event.base.mileage }).containsExactly(3_000L, 2_000L, 1_000L)
             .inOrder()
@@ -191,7 +209,7 @@ class MaintenanceEventDaoTest {
     }
 
     @Test
-    fun getAllInDateRange_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+    fun getAllInDateRange_withANullCarIdReturnsNothing(): Unit = runBlocking {
         val carA = car(name = "Car A")
         val carB = car(name = "Car B")
         db.carDao().insert(carA)
@@ -205,11 +223,8 @@ class MaintenanceEventDaoTest {
         val noCar = maintenanceEvent(date = LocalDate.of(2025, 3, 12), mileage = 3_000L)
         dao.insertAll(listOf(forA, forB, noCar))
 
-        val result = dao.getAllInDateRange(start, end, null).first()
-
-        assertThat(result.map { it.event.id })
-            .containsExactly(noCar.id, forB.id, forA.id)
-            .inOrder()
+        // `car_id = NULL` never matches, so no car id reads an empty range
+        assertThat(dao.getAllInDateRange(start, end, null).first()).isEmpty()
     }
 
     @Test
@@ -238,7 +253,7 @@ class MaintenanceEventDaoTest {
     }
 
     @Test
-    fun getAllWithServiceTypesOrderByDate_withANullCarIdReturnsEveryCarsEvents():
+    fun getAllWithServiceTypesOrderByDate_withANullCarIdReturnsNothing():
             Unit = runBlocking {
         val carA = car(name = "Car A")
         val carB = car(name = "Car B")
@@ -258,8 +273,32 @@ class MaintenanceEventDaoTest {
             )
         )
 
+        // `car_id = NULL` never matches, so no car id reads an empty page
         val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
-        assertThat(ids).containsExactly(forB.id, forA.id).inOrder()
+        assertThat(ids).isEmpty()
+    }
+
+    @Test
+    fun getAllWithServiceTypesOrderByDate_ignoresEventsThatCarryNoCarId():
+            Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        val forCar =
+            maintenanceEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = car.id)
+        // Recorded before multi car support, so it carries no car id at all
+        val noCar = maintenanceEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L)
+        dao.insertAll(listOf(forCar, noCar))
+
+        val page = dao.getAllWithServiceTypesOrderByDate(car.id).load(
+            PagingSource.LoadParams.Refresh(
+                key = null,
+                loadSize = 10,
+                placeholdersEnabled = false
+            )
+        )
+
+        val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
+        assertThat(ids).containsExactly(forCar.id)
     }
 
     // endregion

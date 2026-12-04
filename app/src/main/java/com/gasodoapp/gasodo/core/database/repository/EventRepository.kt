@@ -11,24 +11,21 @@ interface EventRepository {
     /**
      * Highest mileage recorded by any event.
      *
-     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
-     *   (single car mode).
+     * @param carId Id of the car to scope the read to
      */
     suspend fun getHighestMileage(carId: UUID?): Long?
 
     /**
      * [DateMileage] of the closest event above [mileage].
      *
-     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
-     *   (single car mode).
+     * @param carId Id of the car to scope the read to
      */
     suspend fun getDateWithHigherMileage(mileage: Long, carId: UUID?): DateMileage?
 
     /**
      * [DateMileage] of the closest event below [mileage].
      *
-     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
-     *   (single car mode).
+     * @param carId Id of the car to scope the read to
      */
     suspend fun getDateWithLowerMileage(mileage: Long, carId: UUID?): DateMileage?
 }

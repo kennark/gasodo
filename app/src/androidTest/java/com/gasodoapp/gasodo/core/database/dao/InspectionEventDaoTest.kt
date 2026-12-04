@@ -92,10 +92,17 @@ class InspectionEventDaoTest {
     }
 
     @Test
-    fun getAll_emitsEveryInspectionEvent(): Unit = runBlocking {
-        dao.insertAll(listOf(inspectionEvent(), inspectionEvent()))
+    fun getAll_emitsEveryInspectionEventOfTheGivenCar(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        dao.insertAll(
+            listOf(
+                inspectionEvent(carId = car.id),
+                inspectionEvent(carId = car.id),
+            ),
+        )
 
-        assertThat(dao.getAll(null).first()).hasSize(2)
+        assertThat(dao.getAll(car.id).first()).hasSize(2)
     }
 
     @Test
@@ -127,14 +134,16 @@ class InspectionEventDaoTest {
     fun getAllInDateRange_returnsEventsWithPartsOrderedByMileageDesc(): Unit = runBlocking {
         val part =
             db.inspectablePartDao().insertReturning(inspectablePart(partName = "Undercarriage"))
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
         val start = LocalDate.of(2025, 5, 1)
         val end = LocalDate.of(2025, 5, 31)
-        val lower = inspectionEvent(date = start, mileage = 1_000L)
-        val higher = inspectionEvent(date = end, mileage = 3_000L)
+        val lower = inspectionEvent(date = start, mileage = 1_000L, carId = car.id)
+        val higher = inspectionEvent(date = end, mileage = 3_000L, carId = car.id)
         dao.insertAll(listOf(lower, higher))
         usedPartDao.insert(UsedInspectablePart(inspectionEventId = higher.id, partId = part.id))
 
-        val result = dao.getAllInDateRange(start, end, carId = null).first()
+        val result = dao.getAllInDateRange(start, end, car.id).first()
 
         assertThat(result.map { it.event.base.mileage }).containsExactly(3_000L, 1_000L).inOrder()
         assertThat(result.first().parts.map { it.partName }).containsExactly("Undercarriage")
@@ -156,7 +165,7 @@ class InspectionEventDaoTest {
     }
 
     @Test
-    fun getAll_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+    fun getAll_withANullCarIdReturnsNothing(): Unit = runBlocking {
         val carA = car(name = "Car A")
         val carB = car(name = "Car B")
         db.carDao().insert(carA)
@@ -166,8 +175,20 @@ class InspectionEventDaoTest {
         val noCar = inspectionEvent(mileage = 3_000L)
         dao.insertAll(listOf(forA, forB, noCar))
 
-        assertThat(dao.getAll(null).first().map { it.id })
-            .containsExactly(forA.id, forB.id, noCar.id)
+        // `car_id = NULL` never matches, so no car id reads nothing
+        assertThat(dao.getAll(null).first()).isEmpty()
+    }
+
+    @Test
+    fun getAll_ignoresEventsThatCarryNoCarId(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        val forCar = inspectionEvent(mileage = 1_000L, carId = car.id)
+        // Recorded before multi car support, so it carries no car id at all
+        val noCar = inspectionEvent(mileage = 2_000L)
+        dao.insertAll(listOf(forCar, noCar))
+
+        assertThat(dao.getAll(car.id).first().map { it.id }).containsExactly(forCar.id)
     }
 
     @Test
@@ -190,7 +211,7 @@ class InspectionEventDaoTest {
     }
 
     @Test
-    fun getAllInDateRange_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+    fun getAllInDateRange_withANullCarIdReturnsNothing(): Unit = runBlocking {
         val carA = car(name = "Car A")
         val carB = car(name = "Car B")
         db.carDao().insert(carA)
@@ -203,9 +224,8 @@ class InspectionEventDaoTest {
             inspectionEvent(date = LocalDate.of(2025, 5, 11), mileage = 2_000L, carId = carB.id)
         dao.insertAll(listOf(forA, forB))
 
-        val result = dao.getAllInDateRange(start, end, null).first()
-
-        assertThat(result.map { it.event.base.mileage }).containsExactly(2_000L, 1_000L).inOrder()
+        // `car_id = NULL` never matches, so no car id reads an empty range
+        assertThat(dao.getAllInDateRange(start, end, null).first()).isEmpty()
     }
 
     @Test
@@ -229,7 +249,7 @@ class InspectionEventDaoTest {
     }
 
     @Test
-    fun getAllWithPartsOrderByDate_withANullCarIdReturnsEveryCarsEvents(): Unit = runBlocking {
+    fun getAllWithPartsOrderByDate_withANullCarIdReturnsNothing(): Unit = runBlocking {
         val carA = car(name = "Car A")
         val carB = car(name = "Car B")
         db.carDao().insert(carA)
@@ -244,8 +264,27 @@ class InspectionEventDaoTest {
             PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
         )
 
+        // `car_id = NULL` never matches, so no car id reads an empty page
         val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
-        assertThat(ids).containsExactly(forB.id, forA.id).inOrder()
+        assertThat(ids).isEmpty()
+    }
+
+    @Test
+    fun getAllWithPartsOrderByDate_ignoresEventsThatCarryNoCarId(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        val forCar =
+            inspectionEvent(date = LocalDate.of(2025, 5, 10), mileage = 1_000L, carId = car.id)
+        // Recorded before multi car support, so it carries no car id at all
+        val noCar = inspectionEvent(date = LocalDate.of(2025, 5, 11), mileage = 2_000L)
+        dao.insertAll(listOf(forCar, noCar))
+
+        val page = dao.getAllWithPartsOrderByDate(car.id).load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
+        )
+
+        val ids = (page as PagingSource.LoadResult.Page).data.map { it.event.id }
+        assertThat(ids).containsExactly(forCar.id)
     }
 
     // endregion

@@ -44,7 +44,7 @@ import com.gasodoapp.gasodo.core.utils.DbConverterUtils
     version = 9,
     autoMigrations = [
         AutoMigration(from = 7, to = 8),
-        AutoMigration(from = 8, to = 9)
+        AutoMigration(from = 8, to = 9, spec = AutoMigration8To9::class)
     ],
     exportSchema = true
 )

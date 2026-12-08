@@ -53,4 +53,33 @@
     <string name="manage_locations_no_address">No address set yet</string>
     <string name="manage_locations_set_on_map">Set location on map</string>
 
+    <!-- Cars -->
+    <string name="manage_cars_title">Cars</string>
+    <string name="manage_cars_add_cd">Add car</string>
+    <string name="manage_cars_search_hint">Search cars</string>
+    <string name="manage_cars_empty_title">No cars found</string>
+    <string name="manage_cars_empty_subtitle">Add a car to keep its events apart from the others</string>
+    <string name="manage_cars_new_title">New car</string>
+    <string name="manage_cars_edit_title">Edit car</string>
+    <string name="manage_cars_delete_unused">This car has no events. Deleted items can not be recovered.</string>
+    <plurals name="manage_cars_delete_used">
+        <item quantity="one">This car has %1$d event, which will be deleted with it. Deleted items can not be recovered.</item>
+        <item quantity="other">This car has %1$d events, which will be deleted with it. Deleted items can not be recovered.</item>
+    </plurals>
+    <string name="manage_cars_delete_active_note">It is also the active car, so the app will show every event again until you pick another one.</string>
+
+    <!-- Active car block on the car screen -->
+    <string name="manage_cars_active_title">Active car</string>
+    <string name="manage_cars_active_none">No car selected yet</string>
+
+    <!-- Car editor dialog -->
+    <string name="manage_cars_make">Make</string>
+    <string name="manage_cars_model">Model</string>
+    <string name="manage_cars_fuel_type">Fuel type</string>
+    <string name="manage_cars_fuel_type_none">Not specified</string>
+    <string name="manage_cars_purchase_date">Purchase date</string>
+    <string name="manage_cars_vin">VIN</string>
+    <string name="manage_cars_license_plate">License plate</string>
+    <string name="manage_cars_clear_purchase_date">Clear purchase date</string>
+
 </resources>

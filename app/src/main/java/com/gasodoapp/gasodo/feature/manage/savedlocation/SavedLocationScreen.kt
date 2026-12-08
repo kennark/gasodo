@@ -1,6 +1,8 @@
 package com.gasodoapp.gasodo.feature.manage.savedlocation
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -78,7 +80,11 @@ fun SavedLocationScreen(
             onSearchQueryChange = viewModel::onSearchQueryChange,
             onEditClick = viewModel::onEditClick,
             onDeleteClick = viewModel::onDeleteClick,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(
+                innerPadding.plus(
+                    PaddingValues(horizontal = 16.dp)
+                )
+            )
         )
     }
 

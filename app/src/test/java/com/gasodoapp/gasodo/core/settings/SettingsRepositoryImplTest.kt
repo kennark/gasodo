@@ -16,6 +16,7 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DYNAMIC_THEME_K
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.FUEL_CONSUMPTION_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.LIQUID_UNIT_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.OVERVIEW_DEFAULT_TIME_PERIOD_KEY
+import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.SELECTED_CAR_ID_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.THEME_MODE_KEY
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +28,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.UUID
 
 /**
  * Unit tests for [SettingsRepositoryImpl].
@@ -575,5 +577,122 @@ class SettingsRepositoryImplTest {
 
         // Assert
         assertThat(units.distance).isEqualTo(Distance.MILE)
+    }
+
+    @Test
+    fun `selected car defaults to null`() = runTest {
+        // Act
+        val settings = repository.settings.first()
+
+        // Assert
+        assertThat(settings.selectedCarId).isNull()
+    }
+
+    @Test
+    fun `setSelectedCarId is emitted by the settings flow`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+
+        // Act
+        repository.setSelectedCarId(carId)
+        val settings = repository.settings.first()
+
+        // Assert
+        assertThat(settings.selectedCarId).isEqualTo(carId)
+    }
+
+    @Test
+    fun `setSelectedCarId overwrites the previously stored value`() = runTest {
+        // Arrange
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+
+        // Act
+        repository.setSelectedCarId(first)
+        repository.setSelectedCarId(second)
+        val settings = repository.settings.first()
+
+        // Assert
+        assertThat(settings.selectedCarId).isEqualTo(second)
+    }
+
+    @Test
+    fun `setSelectedCarId null clears the stored selection`() = runTest {
+        // Arrange
+        repository.setSelectedCarId(UUID.randomUUID())
+
+        // Act
+        repository.setSelectedCarId(null)
+        val settings = repository.settings.first()
+
+        // Assert
+        assertThat(settings.selectedCarId).isNull()
+    }
+
+    /**
+     * A hand edited or downgraded preferences file can hold anything; it must read as no selection
+     * rather than crash on `UUID.fromString`.
+     */
+    @Test
+    fun `an unparseable stored car id falls back to null`() = runTest {
+        // Arrange
+        dataStore.edit { preferences ->
+            preferences[SELECTED_CAR_ID_KEY] = "not-a-uuid"
+        }
+
+        // Act
+        val settings = repository.settings.first()
+
+        // Assert
+        assertThat(settings.selectedCarId).isNull()
+    }
+
+    /**
+     * Guards the persisted key name, so a rename does not silently drop the user's selection.
+     */
+    @Test
+    fun `the selected car is stored under the selected_car_id key`() {
+        assertThat(SELECTED_CAR_ID_KEY.name).isEqualTo("selected_car_id")
+    }
+
+    /**
+     * The car settings live under their own keys, so storing them must leave every other preference
+     * alone and vice versa.
+     */
+    @Test
+    fun `storing the car settings does not change the other preferences`() = runTest {
+        // Arrange
+        repository.setThemeMode(ThemeMode.DARK)
+        repository.setDynamicTheme(false)
+        repository.setOverviewDefaultTimePeriod(DefaultTimePeriod.YEAR)
+        repository.setDistanceUnit(Distance.MILE)
+
+        // Act
+        repository.setSelectedCarId(UUID.randomUUID())
+        val settings = repository.settings.first()
+        val units = repository.units.first()
+
+        // Assert
+        assertThat(settings.themeMode).isEqualTo(ThemeMode.DARK)
+        assertThat(settings.useDynamicTheme).isFalse()
+        assertThat(settings.overviewDefaultTimePeriod).isEqualTo(DefaultTimePeriod.YEAR)
+        assertThat(units.distance).isEqualTo(Distance.MILE)
+    }
+
+    @Test
+    fun `storing the other preferences does not change the car settings`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        repository.setSelectedCarId(carId)
+
+        // Act
+        repository.setThemeMode(ThemeMode.LIGHT)
+        repository.setDynamicTheme(false)
+        repository.setOverviewDefaultTimePeriod(DefaultTimePeriod.THIS_MONTH)
+        repository.setDistanceUnit(Distance.MILE)
+        val settings = repository.settings.first()
+
+        // Assert
+        assertThat(settings.selectedCarId).isEqualTo(carId)
     }
 }

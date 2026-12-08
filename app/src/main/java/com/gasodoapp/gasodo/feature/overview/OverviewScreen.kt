@@ -81,7 +81,6 @@ fun OverviewScreen(
     onNavigateToManageDestination: (Destinations) -> Unit,
     viewModel: OverviewScreenViewModel = hiltViewModel<OverviewScreenViewModel>()
 ) {
-    val isLoading by viewModel.isLoading.collectAsState()
     val refuelStatistics by viewModel.refuelStatistics.collectAsState()
     val maintenanceStatistics by viewModel.maintenanceStatistics.collectAsState()
     val inspectionStatistics by viewModel.inspectionStatistics.collectAsState()
@@ -100,7 +99,6 @@ fun OverviewScreen(
             dateRangePickerState = viewModel.dateRangePickerState,
             onDateSelected = viewModel::onDateSelected,
             onEndDateSetToToday = viewModel::onEndDateSetToToday,
-            isLoading = isLoading,
             refuelStatistics = refuelStatistics,
             maintenanceStatistics = maintenanceStatistics,
             inspectionStatistics = inspectionStatistics,
@@ -115,7 +113,6 @@ private fun MainContent(
     dateRangePickerState: DateRangePickerState,
     onDateSelected: () -> Unit,
     onEndDateSetToToday: () -> Unit,
-    isLoading: Boolean,
     refuelStatistics: RefuelStatistics,
     maintenanceStatistics: MaintenanceStatistics,
     inspectionStatistics: InspectionStatistics,
@@ -137,14 +134,14 @@ private fun MainContent(
         HorizontalDivider()
 
         if (dateRangePickerState.selectedEndDateMillis != null) {
-            // Loading State
-            if (isLoading) {
+
+            var showFuelChartSheet by remember { mutableStateOf(false) }
+
+            if (refuelStatistics.isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(48.dp), color = MaterialTheme.colorScheme.primary
                 )
             } else {
-                var showFuelChartSheet by remember { mutableStateOf(false) }
-
                 if (refuelStatistics.eventCount > 0)
                     RefuelStatsCard(
                         statistics = refuelStatistics,
@@ -164,7 +161,13 @@ private fun MainContent(
                         domainEnd = dateRangePickerState.getSelectedEndDate(),
                         onDismissRequest = { showFuelChartSheet = false }
                     )
+            }
 
+            if (maintenanceStatistics.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(48.dp), color = MaterialTheme.colorScheme.primary
+                )
+            } else {
                 if (maintenanceStatistics.eventCount > 0)
                     MaintenanceStatsCard(
                         statistics = maintenanceStatistics,
@@ -172,7 +175,12 @@ private fun MainContent(
                     )
                 else
                     NoStatsCard(build, R.string.overview_noun_maintenances)
-
+            }
+            if (inspectionStatistics.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(48.dp), color = MaterialTheme.colorScheme.primary
+                )
+            } else {
                 if (inspectionStatistics.totalCount > 0)
                     InspectionStatsCard(statistics = inspectionStatistics)
                 else

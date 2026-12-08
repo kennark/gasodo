@@ -25,14 +25,14 @@ class MaintenanceRepositoryImpl @Inject constructor(
     private val usedServiceDao: UsedMaintenanceServiceDao
 ) : MaintenanceRepository {
 
-    override fun getAllByDatePaged(): Flow<PagingData<MaintenanceEventWithServices>> {
+    override fun getAllByDatePaged(carId: UUID?): Flow<PagingData<MaintenanceEventWithServices>> {
         return Pager(
             config = PagingConfig(
                 pageSize = 20,
                 enablePlaceholders = false,
                 prefetchDistance = 5
             ),
-            pagingSourceFactory = { eventDao.getAllWithServiceTypesOrderByDate() }
+            pagingSourceFactory = { eventDao.getAllWithServiceTypesOrderByDate(carId) }
         ).flow
     }
 
@@ -81,7 +81,8 @@ class MaintenanceRepositoryImpl @Inject constructor(
 
     override fun getAllWithinTime(
         start: LocalDate,
-        end: LocalDate
+        end: LocalDate,
+        carId: UUID?
     ): Flow<List<MaintenanceEventWithServices>> =
-        eventDao.getAllInDateRange(start, end)
+        eventDao.getAllInDateRange(start, end, carId)
 }

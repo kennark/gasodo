@@ -1,8 +1,10 @@
 package com.gasodoapp.gasodo.core.database.dao
 
 import android.database.sqlite.SQLiteConstraintException
+import androidx.paging.PagingSource
 import com.gasodoapp.gasodo.core.database.AppDatabase
 import com.gasodoapp.gasodo.core.database.InMemoryDatabaseRule
+import com.gasodoapp.gasodo.core.database.car
 import com.gasodoapp.gasodo.core.database.refuelEvent
 import com.gasodoapp.gasodo.core.database.savedLocation
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
@@ -68,11 +70,29 @@ class RefuelEventDaoTest {
 
         dao.upsert(event.copy(base = event.base.copy(mileage = 2_000L, notes = "updated")))
 
-        val stored =
-            dao.getAllInDateRange(LocalDate.of(2020, 1, 1), LocalDate.of(2030, 1, 1)).first()
-        assertThat(stored).hasSize(1)
-        assertThat(stored.single().base.mileage).isEqualTo(2_000L)
-        assertThat(stored.single().base.notes).isEqualTo("updated")
+        // getAllInDateRange only returns the events of the car it is given, so the row is read
+        // back through getById.
+        val stored = dao.getById(event.id)
+        assertThat(stored).isNotNull()
+        assertThat(stored!!.base.mileage).isEqualTo(2_000L)
+        assertThat(stored.base.notes).isEqualTo("updated")
+    }
+
+    @Test
+    fun getAllInDateRange_isInclusiveOnBothBoundsAndOrderedByMileageDesc(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        val start = LocalDate.of(2025, 3, 1)
+        val end = LocalDate.of(2025, 3, 31)
+        dao.upsert(refuelEvent(date = start, mileage = 1_000L, carId = car.id))
+        dao.upsert(refuelEvent(date = end, mileage = 2_000L, carId = car.id))
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 15), mileage = 3_000L, carId = car.id))
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 2, 28), mileage = 9_000L, carId = car.id))
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 4, 1), mileage = 9_500L, carId = car.id))
+
+        val result = dao.getAllInDateRange(start, end, car.id).first()
+
+        assertThat(result.map { it.base.mileage }).containsExactly(3_000L, 2_000L, 1_000L).inOrder()
     }
 
     @Test
@@ -86,24 +106,11 @@ class RefuelEventDaoTest {
     }
 
     @Test
-    fun getAllInDateRange_isInclusiveOnBothBoundsAndOrderedByMileageDesc(): Unit = runBlocking {
-        val start = LocalDate.of(2025, 3, 1)
-        val end = LocalDate.of(2025, 3, 31)
-        dao.upsert(refuelEvent(date = start, mileage = 1_000L))
-        dao.upsert(refuelEvent(date = end, mileage = 2_000L))
-        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 15), mileage = 3_000L))
-        dao.upsert(refuelEvent(date = LocalDate.of(2025, 2, 28), mileage = 9_000L))
-        dao.upsert(refuelEvent(date = LocalDate.of(2025, 4, 1), mileage = 9_500L))
-
-        val result = dao.getAllInDateRange(start, end).first()
-
-        assertThat(result.map { it.base.mileage }).containsExactly(3_000L, 2_000L, 1_000L).inOrder()
-    }
-
-    @Test
     fun getDateWithHigherMileage_isInclusiveUnlikeTheUnionViewQuery(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
         val date = LocalDate.of(2025, 5, 5)
-        dao.upsert(refuelEvent(date = date, mileage = 5_000L))
+        dao.upsert(refuelEvent(date = date, mileage = 5_000L, carId = car.id))
 
         val result = dao.getDateWithHigherMileage(5_000L)
 
@@ -111,19 +118,21 @@ class RefuelEventDaoTest {
         assertThat(result!!.mileage).isEqualTo(5_000L)
         assertThat(result.date).isEqualTo(date)
         // Same lookup, but EventDao uses a strict `>` so it does not match this row.
-        assertThat(db.eventDao().getDateWithHigherMileage(5_000L)).isNull()
+        assertThat(db.eventDao().getDateWithHigherMileage(5_000L, car.id)).isNull()
     }
 
     @Test
     fun getDateWithLowerMileage_isInclusiveUnlikeTheUnionViewQuery(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
         val date = LocalDate.of(2025, 5, 5)
-        dao.upsert(refuelEvent(date = date, mileage = 5_000L))
+        dao.upsert(refuelEvent(date = date, mileage = 5_000L, carId = car.id))
 
         val result = dao.getDateWithLowerMileage(5_000L)
 
         assertThat(result).isNotNull()
         assertThat(result!!.mileage).isEqualTo(5_000L)
-        assertThat(db.eventDao().getDateWithLowerMileage(5_000L)).isNull()
+        assertThat(db.eventDao().getDateWithLowerMileage(5_000L, car.id)).isNull()
     }
 
     @Test
@@ -187,4 +196,102 @@ class RefuelEventDaoTest {
 
         assertThat(error).isInstanceOf(SQLiteConstraintException::class.java)
     }
+
+    // region Car scoping
+
+    @Test
+    fun getAllInDateRange_scopedToACarReturnsOnlyThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 3, 1)
+        val end = LocalDate.of(2025, 3, 31)
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = carA.id))
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L, carId = carB.id))
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 12), mileage = 3_000L, carId = carA.id))
+
+        val forCarA = dao.getAllInDateRange(start, end, carA.id).first()
+
+        assertThat(forCarA.map { it.base.mileage }).containsExactly(3_000L, 1_000L).inOrder()
+    }
+
+    @Test
+    fun getAllInDateRange_withANullCarIdReturnsNothing(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 3, 1)
+        val end = LocalDate.of(2025, 3, 31)
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = carA.id))
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L, carId = carB.id))
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 12), mileage = 3_000L, carId = null))
+
+        // `car_id = NULL` never matches, so no car id reads an empty range
+        assertThat(dao.getAllInDateRange(start, end, null).first()).isEmpty()
+    }
+
+    @Test
+    fun getAllOrderByDate_scopedToACarReturnsOnlyThatCarsEvents(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        dao.upsert(
+            refuelEvent(date = LocalDate.of(2025, 3, 1), mileage = 1_000L, carId = carA.id),
+        )
+        dao.upsert(
+            refuelEvent(date = LocalDate.of(2025, 3, 2), mileage = 2_000L, carId = carB.id),
+        )
+
+        val page = dao.getAllOrderByDate(carA.id).load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
+        )
+
+        val miles = (page as PagingSource.LoadResult.Page).data.map { it.base.mileage }
+        assertThat(miles).containsExactly(1_000L)
+    }
+
+    @Test
+    fun getAllOrderByDate_withANullCarIdReturnsNothing(): Unit = runBlocking {
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        dao.upsert(
+            refuelEvent(date = LocalDate.of(2025, 3, 1), mileage = 1_000L, carId = carA.id),
+        )
+        dao.upsert(
+            refuelEvent(date = LocalDate.of(2025, 3, 2), mileage = 2_000L, carId = carB.id),
+        )
+
+        val page = dao.getAllOrderByDate(null).load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
+        )
+
+        // `car_id = NULL` never matches, so no car id reads an empty page
+        val miles = (page as PagingSource.LoadResult.Page).data.map { it.base.mileage }
+        assertThat(miles).isEmpty()
+    }
+
+    @Test
+    fun getAllOrderByDate_ignoresEventsThatCarryNoCarId(): Unit = runBlocking {
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        dao.upsert(
+            refuelEvent(date = LocalDate.of(2025, 3, 1), mileage = 1_000L, carId = car.id),
+        )
+        // Recorded before multi car support, so it carries no car id at all
+        dao.upsert(refuelEvent(date = LocalDate.of(2025, 3, 2), mileage = 2_000L, carId = null))
+
+        val page = dao.getAllOrderByDate(car.id).load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false)
+        )
+
+        val miles = (page as PagingSource.LoadResult.Page).data.map { it.base.mileage }
+        assertThat(miles).containsExactly(1_000L)
+    }
+
+    // endregion
 }

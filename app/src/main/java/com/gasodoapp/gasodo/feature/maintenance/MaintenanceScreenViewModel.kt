@@ -18,25 +18,38 @@ import com.gasodoapp.gasodo.core.selection.selectItem
 import com.gasodoapp.gasodo.core.selection.toggleItem
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class MaintenanceScreenViewModel @Inject constructor(
     private val maintenanceRepository: MaintenanceRepository,
     private val locationRepository: SavedLocationRepository,
     settingsRepository: SettingsRepository
 ) : ViewModel() {
+
+    /**
+     * Maintenance events of the car the app currently shows, newest first.
+     *
+     * The pager is rebuilt every time the selected car changes, so switching cars swaps the list
+     * out. In single car mode every stored event is read, including the ones recorded before cars
+     * existed.
+     */
     val pagedItems: Flow<PagingData<MaintenanceEventWithServices>> =
-        maintenanceRepository.getAllByDatePaged()
+        settingsRepository.selectedCarIdFlow
+            .flatMapLatest { carId -> maintenanceRepository.getAllByDatePaged(carId) }
             .cachedIn(viewModelScope)
 
     /**

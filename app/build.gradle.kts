@@ -28,6 +28,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    sourceSets {
+        // Makes the exported schema JSON files available to the instrumentation tests, which
+        // MigrationTestHelper reads to recreate old database versions.
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
+
     buildTypes {
         release {
             optimization {
@@ -42,6 +48,20 @@ android {
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+
+    // room-testing deserializes the exported schema JSON with kotlinx-serialization and pins
+    // kotlinx-serialization-json 1.8.1, while savedstate brings in the kotlinx-serialization BOM
+    // 1.7.3 that strictly pins kotlinx-serialization-core to 1.7.3. The skewed pair throws an
+    // AbstractMethodError while loading a schema, so the core artifacts are aligned with the json
+    // version on the instrumentation test classpath. The app itself uses neither artifact.
+    configurations.configureEach {
+        if (name.contains("AndroidTest")) {
+            resolutionStrategy {
+                force("org.jetbrains.kotlinx:kotlinx-serialization-core:1.8.1")
+                force("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1")
+            }
+        }
     }
 }
 
@@ -80,14 +100,12 @@ dependencies {
     testImplementation(libs.google.truth)
     testImplementation(libs.mockk)
 
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.google.truth)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

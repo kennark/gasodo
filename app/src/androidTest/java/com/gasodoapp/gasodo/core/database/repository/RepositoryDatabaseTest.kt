@@ -2,6 +2,7 @@ package com.gasodoapp.gasodo.core.database.repository
 
 import com.gasodoapp.gasodo.core.database.AppDatabase
 import com.gasodoapp.gasodo.core.database.InMemoryDatabaseRule
+import com.gasodoapp.gasodo.core.database.car
 import com.gasodoapp.gasodo.core.database.insertReturning
 import com.gasodoapp.gasodo.core.database.inspectablePart
 import com.gasodoapp.gasodo.core.database.inspectionEvent
@@ -122,12 +123,15 @@ class RepositoryDatabaseTest {
         val repository = maintenanceRepository()
         val oil =
             db.maintenanceServiceTypeDao().insertReturning(serviceType(serviceName = "Oil Change"))
-        val event = maintenanceEvent(date = LocalDate.of(2025, 3, 15))
+        val car = car(name = "Car A")
+        db.carDao().insert(car)
+        val event = maintenanceEvent(date = LocalDate.of(2025, 3, 15), carId = car.id)
         repository.insertWithUsedServices(event, setOf(oil))
 
         val result = repository.getAllWithinTime(
             start = LocalDate.of(2025, 3, 1),
             end = LocalDate.of(2025, 3, 31),
+            carId = car.id,
         ).first()
 
         assertThat(result).hasSize(1)
@@ -178,6 +182,108 @@ class RepositoryDatabaseTest {
         assertThat(repository.getById(event.id)).isNull()
         assertThat(db.usedInspectablePartDao().countByPartId(brakes.id)).isEqualTo(0)
     }
+
+    // endregion
+
+    // region car scoping
+
+    @Test
+    fun refuelRepository_getAllWithinTime_roundTripsOnlyTheScopedCarsEvents(): Unit = runBlocking {
+        val repository = RefuelRepositoryImpl(db.refuelEventDao())
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 3, 1)
+        val end = LocalDate.of(2025, 3, 31)
+        repository.upsert(
+            refuelEvent(date = LocalDate.of(2025, 3, 10), mileage = 1_000L, carId = carA.id),
+        )
+        repository.upsert(
+            refuelEvent(date = LocalDate.of(2025, 3, 11), mileage = 2_000L, carId = carB.id),
+        )
+
+        val forCarA = repository.getAllWithinTime(start, end, carA.id).first()
+
+        assertThat(forCarA.map { it.base.mileage }).containsExactly(1_000L)
+        // `car_id = NULL` never matches, so no car id reads nothing
+        assertThat(repository.getAllWithinTime(start, end, null).first()).isEmpty()
+    }
+
+    @Test
+    fun maintenanceRepository_getAllWithinTime_roundTripsOnlyTheScopedCarsEvents():
+            Unit = runBlocking {
+        val repository = maintenanceRepository()
+        val carA = car(name = "Car A")
+        val carB = car(name = "Car B")
+        db.carDao().insert(carA)
+        db.carDao().insert(carB)
+        val start = LocalDate.of(2025, 3, 1)
+        val end = LocalDate.of(2025, 3, 31)
+        val forA = maintenanceEvent(
+            date = LocalDate.of(2025, 3, 10),
+            mileage = 1_000L,
+            carId = carA.id,
+        )
+        val forB = maintenanceEvent(
+            date = LocalDate.of(2025, 3, 11),
+            mileage = 2_000L,
+            carId = carB.id,
+        )
+        db.maintenanceEventDao().insertAll(listOf(forA, forB))
+
+        val scoped = repository.getAllWithinTime(start, end, carA.id).first()
+
+        assertThat(scoped.map { it.event.id }).containsExactly(forA.id)
+        // `car_id = NULL` never matches, so no car id reads nothing
+        assertThat(repository.getAllWithinTime(start, end, null).first()).isEmpty()
+    }
+
+    @Test
+    fun inspectionRepository_getAllWithinTime_roundTripsOnlyTheScopedCarsEvents(): Unit =
+        runBlocking {
+            val repository = inspectionRepository()
+            val carA = car(name = "Car A")
+            val carB = car(name = "Car B")
+            db.carDao().insert(carA)
+            db.carDao().insert(carB)
+            val start = LocalDate.of(2025, 3, 1)
+            val end = LocalDate.of(2025, 3, 31)
+            val forA = inspectionEvent(
+                date = LocalDate.of(2025, 3, 10),
+                mileage = 1_000L,
+                carId = carA.id,
+            )
+            val forB = inspectionEvent(
+                date = LocalDate.of(2025, 3, 11),
+                mileage = 2_000L,
+                carId = carB.id,
+            )
+            db.inspectionEventDao().insertAll(listOf(forA, forB))
+
+            val scoped = repository.getAllWithinTime(start, end, carA.id).first()
+
+            assertThat(scoped.map { it.event.id }).containsExactly(forA.id)
+            // `car_id = NULL` never matches, so no car id reads nothing
+            assertThat(repository.getAllWithinTime(start, end, null).first()).isEmpty()
+        }
+
+    @Test
+    fun eventRepository_getHighestMileage_readsOnlyTheScopedCarsEvents(): Unit =
+        runBlocking {
+            val repository = EventRepositoryImpl(db.eventDao())
+            val carA = car(name = "Car A")
+            val carB = car(name = "Car B")
+            db.carDao().insert(carA)
+            db.carDao().insert(carB)
+            db.refuelEventDao().upsert(refuelEvent(mileage = 1_000L, carId = carA.id))
+            db.maintenanceEventDao().insert(maintenanceEvent(mileage = 50_000L, carId = carB.id))
+
+            assertThat(repository.getHighestMileage(carA.id)).isEqualTo(1_000L)
+            assertThat(repository.getHighestMileage(carB.id)).isEqualTo(50_000L)
+            // `car_id = NULL` never matches, so no car id reads no mileage at all
+            assertThat(repository.getHighestMileage(null)).isNull()
+        }
 
     // endregion
 

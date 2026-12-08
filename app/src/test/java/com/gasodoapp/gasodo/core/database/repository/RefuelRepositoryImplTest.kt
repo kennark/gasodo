@@ -2,6 +2,7 @@
 
 package com.gasodoapp.gasodo.core.database.repository
 
+import androidx.paging.PagingSource
 import com.gasodoapp.gasodo.core.database.BaseColumns
 import com.gasodoapp.gasodo.core.database.dao.RefuelEventDao
 import com.gasodoapp.gasodo.core.database.entity.RefuelEvent
@@ -10,9 +11,13 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.runs
 import io.mockk.verify
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -49,16 +54,18 @@ class RefuelRepositoryImplTest {
             makeRefuelEvent(date = LocalDate.of(2025, 6, 10)),
             makeRefuelEvent(date = LocalDate.of(2025, 6, 20))
         )
-        every { dao.getAllInDateRange(startDate, endDate) } returns flowOf(expectedEvents)
+        every { dao.getAllInDateRange(startDate, endDate, carId = null) } returns flowOf(
+            expectedEvents
+        )
 
         // Act
         var result: List<RefuelEvent> = emptyList()
-        repository.getAllByYearMonth(year, month).collect { value -> result = value }
+        repository.getAllByYearMonth(year, month, carId = null).collect { value -> result = value }
 
         // Assert - the query is scoped to the whole month but never spills into the next one
-        verify(exactly = 1) { dao.getAllInDateRange(startDate, endDate) }
+        verify(exactly = 1) { dao.getAllInDateRange(startDate, endDate, carId = null) }
         verify(exactly = 0) {
-            dao.getAllInDateRange(startDate, LocalDate.of(2025, 7, 1))
+            dao.getAllInDateRange(startDate, LocalDate.of(2025, 7, 1), carId = null)
         }
         assertThat(result).isEqualTo(expectedEvents)
         assertThat(result).hasSize(2)
@@ -72,16 +79,109 @@ class RefuelRepositoryImplTest {
         val expectedEvents = listOf(
             makeRefuelEvent(date = LocalDate.of(2025, 3, 15))
         )
-        every { dao.getAllInDateRange(start, end) } returns flowOf(expectedEvents)
+        val carId = UUID.randomUUID()
+        every { dao.getAllInDateRange(start, end, carId) } returns flowOf(expectedEvents)
 
         // Act
         var result: List<RefuelEvent> = emptyList()
-        repository.getAllWithinTime(start, end).collect { value -> result = value }
+        repository.getAllWithinTime(start, end, carId).collect { value -> result = value }
 
         // Assert
+        verify(exactly = 1) { dao.getAllInDateRange(start, end, carId) }
         assertThat(result).isEqualTo(expectedEvents)
         assertThat(result).hasSize(1)
     }
+
+    // region Car scoping
+
+    @Test
+    fun `getAllByDatePaged forwards the car id to the DAO paging source factory`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        val pagingSource = mockk<PagingSource<Int, RefuelEvent>>()
+        every { pagingSource.registerInvalidatedCallback(any()) } just runs
+        every { dao.getAllOrderByDate(carId) } returns pagingSource
+
+        // Act
+        repository.getAllByDatePaged(carId).take(1).collect()
+
+        // Assert
+        verify(exactly = 1) { dao.getAllOrderByDate(carId) }
+    }
+
+    @Test
+    fun `getAllByDatePaged with a null car id asks the DAO for every event`() = runTest {
+        // Arrange
+        val pagingSource = mockk<PagingSource<Int, RefuelEvent>>()
+        every { pagingSource.registerInvalidatedCallback(any()) } just runs
+        every { dao.getAllOrderByDate(null) } returns pagingSource
+
+        // Act
+        repository.getAllByDatePaged(null).take(1).collect()
+
+        // Assert - null means "no filter", so single car mode keeps reading every stored event
+        verify(exactly = 1) { dao.getAllOrderByDate(null) }
+    }
+
+    @Test
+    fun `getAllWithinTime forwards the car id to the DAO`() = runTest {
+        // Arrange
+        val start = LocalDate.of(2025, 1, 1)
+        val end = LocalDate.of(2025, 12, 31)
+        val carId = UUID.randomUUID()
+        every { dao.getAllInDateRange(start, end, carId) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAllWithinTime(start, end, carId).collect { }
+
+        // Assert - the resolved car id is forwarded verbatim, not swallowed by a filter
+        verify(exactly = 1) { dao.getAllInDateRange(start, end, carId) }
+    }
+
+    @Test
+    fun `getAllWithinTime with a null car id passes null to the DAO`() = runTest {
+        // Arrange
+        val start = LocalDate.of(2025, 1, 1)
+        val end = LocalDate.of(2025, 12, 31)
+        every { dao.getAllInDateRange(start, end, null) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAllWithinTime(start, end, null).collect { }
+
+        // Assert - null means "no filter", so the DAO must not be scoped to any car
+        verify(exactly = 1) { dao.getAllInDateRange(start, end, null) }
+    }
+
+    @Test
+    fun `getAllByYearMonth forwards the car id to the DAO`() = runTest {
+        // Arrange
+        val start = LocalDate.of(2025, 6, 1)
+        val end = LocalDate.of(2025, 6, 30)
+        val carId = UUID.randomUUID()
+        every { dao.getAllInDateRange(start, end, carId) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAllByYearMonth(2025, 6, carId).collect { }
+
+        // Assert
+        verify(exactly = 1) { dao.getAllInDateRange(start, end, carId) }
+    }
+
+    @Test
+    fun `getAllByYearMonth with a null car id passes null to the DAO`() = runTest {
+        // Arrange
+        val start = LocalDate.of(2025, 6, 1)
+        val end = LocalDate.of(2025, 6, 30)
+        every { dao.getAllInDateRange(start, end, null) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAllByYearMonth(2025, 6, null).collect { }
+
+        // Assert
+        verify(exactly = 1) { dao.getAllInDateRange(start, end, null) }
+    }
+
+    // endregion
 
     @Test
     fun `getById delegates to DAO and returns result`() = runTest {

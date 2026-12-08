@@ -2,6 +2,7 @@ package com.gasodoapp.gasodo.core.settings
 
 import com.gasodoapp.gasodo.core.enums.DefaultTimePeriod
 import com.gasodoapp.gasodo.core.enums.ThemeMode
+import java.util.UUID
 
 /**
  * Immutable snapshot of the general user configurable preferences.
@@ -31,6 +32,18 @@ data class AppSettings(
     // region overview
 
     val overviewDefaultTimePeriod: DefaultTimePeriod = DefaultTimePeriod.DEFAULT,
+
+    // endregion
+
+    // region cars
+
+    /**
+     * Id of the [com.gasodoapp.gasodo.core.database.entity.Car] the app currently shows events for.
+     *
+     * Defaults to `null`, which covers both "the user has not picked a car yet" and "no car has
+     * been created yet".
+     */
+    val selectedCarId: UUID? = null,
 
     // endregion
 

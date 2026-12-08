@@ -10,6 +10,7 @@ import java.math.BigDecimal
  * A default instance describes a period without inspections, so the card can be rendered from the
  * state object alone instead of the screen holding the events.
  *
+ * @param isLoading whether the card is still waiting for its first figures.
  * @param totalCount number of inspections in the period, used to decide whether the card is shown.
  * @param passCount inspections that ended with a pass.
  * @param failCount inspections that ended with a failure.
@@ -20,6 +21,7 @@ import java.math.BigDecimal
  * a hundred.
  */
 data class InspectionStatistics(
+    val isLoading: Boolean = false,
     val totalCount: Int = 0,
     val passCount: Int = 0,
     val failCount: Int = 0,

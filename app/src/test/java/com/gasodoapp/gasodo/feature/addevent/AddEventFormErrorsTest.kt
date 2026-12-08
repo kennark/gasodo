@@ -32,6 +32,8 @@ class AddEventFormErrorsTest {
 
         FieldError.PRICE_PER_LITER_NOT_POSITIVE ->
             com.gasodoapp.gasodo.R.string.field_error_price_per_liquid_not_positive
+
+        FieldError.NO_CAR_SELECTED -> com.gasodoapp.gasodo.R.string.field_error_no_car_selected
     }
 
     @Test
@@ -66,5 +68,26 @@ class AddEventFormErrorsTest {
 
         assertThat(errors.hasAnyError).isTrue()
         assertThat(errors.errorCount).isEqualTo(5)
+    }
+
+    @Test
+    fun `a form level error makes the form invalid without counting as a field`() {
+        val errors = AddEventFormErrors(form = FieldError.NO_CAR_SELECTED)
+
+        assertThat(errors.hasAnyError).isTrue()
+        // There is no field on screen behind this error, so the "N fields need attention"
+        // summary must not claim one.
+        assertThat(errors.errorCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `a form level error is kept alongside the field errors`() {
+        val errors = AddEventFormErrors(
+            mileage = FieldError.MILEAGE_INVALID,
+            form = FieldError.NO_CAR_SELECTED,
+        )
+
+        assertThat(errors.hasAnyError).isTrue()
+        assertThat(errors.errorCount).isEqualTo(1)
     }
 }

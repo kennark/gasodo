@@ -29,6 +29,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -45,6 +46,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
+import java.util.UUID
 
 /**
  * Unit tests for OverviewScreenViewModel.
@@ -63,12 +65,6 @@ class OverviewScreenViewModelTest {
 
     /** General preferences, holding the default time period the picker starts on. */
     private lateinit var settingsFlow: MutableStateFlow<AppSettings>
-
-    private companion object {
-        /** Arbitrary, non-null bounds used to drive the explicit loading functions. */
-        val RANGE_START: LocalDate = LocalDate.of(2025, 1, 1)
-        val RANGE_END: LocalDate = LocalDate.of(2025, 6, 30)
-    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Before
@@ -89,9 +85,13 @@ class OverviewScreenViewModelTest {
         every { settingsRepository.settings } returns settingsFlow
 
         // Default to empty flows so the ViewModel's init block can run without stubbing.
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flowOf(emptyList())
-        every { maintenanceRepository.getAllWithinTime(any(), any()) } returns flowOf(emptyList())
-        every { inspectionRepository.getAllWithinTime(any(), any()) } returns flowOf(emptyList())
+        every { refuelRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(emptyList())
+        every { maintenanceRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(
+            emptyList()
+        )
+        every { inspectionRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(
+            emptyList()
+        )
 
         viewModel =
             OverviewScreenViewModel(
@@ -198,15 +198,20 @@ class OverviewScreenViewModelTest {
     fun `the default period loads the data it covers`() = runTest {
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any()) }
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any(), any()) }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `a failing settings flow still selects the default period`() = runTest {
-        every { settingsRepository.settings } returns flow { throw IOException("unreadable") }
+        // Every settings read is guarded: the one resolving the default period and the ones
+        // resolving the car. An unreadable file therefore falls back to the defaults everywhere,
+        // instead of leaving the picker without a range or the car reads failing uncaught.
+        every { settingsRepository.settings } returns flow {
+            throw IOException("unreadable")
+        }
 
         val rebuilt = OverviewScreenViewModel(
             refuelRepository,
@@ -224,11 +229,145 @@ class OverviewScreenViewModelTest {
 
     // endregion
 
+    // region Car switches
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `changing the selected car reloads refuel, maintenance and inspection data`() = runTest {
+        // Arrange - the init block loaded the range once for "no car selected"
+        advanceUntilIdle()
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), null) }
+
+        val carId = UUID.randomUUID()
+
+        // Act
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+        advanceUntilIdle()
+
+        // Assert - one more load, this time scoped to the car the user just picked
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), carId) }
+        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any(), carId) }
+        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any(), carId) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `every repository of one reload reads the same car id`() = runTest {
+        // Arrange - a switch between two cars, so the id has to come from the emission in flight
+        val firstCar = UUID.randomUUID()
+        val secondCar = UUID.randomUUID()
+        settingsFlow.value = AppSettings(selectedCarId = firstCar)
+        advanceUntilIdle()
+
+        // Act
+        settingsFlow.value = AppSettings(selectedCarId = secondCar)
+        advanceUntilIdle()
+
+        // Assert - refuel, maintenance and inspection all read the current car, never a stale one
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), secondCar) }
+        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any(), secondCar) }
+        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any(), secondCar) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `opening the screen loads the range once, not once per preference`() = runTest {
+        // Act
+        advanceUntilIdle()
+
+        // Assert - the default period and the initial car id resolve independently, and neither
+        // may trigger a second collection of the same range
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any(), any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `re-emitting the same car id does not reload`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), carId) }
+
+        // Act - an unrelated preference write, carrying the same selection
+        settingsFlow.value = AppSettings(
+            selectedCarId = carId,
+            overviewDefaultTimePeriod = DefaultTimePeriod.SEVEN_DAYS
+        )
+        advanceUntilIdle()
+
+        // Assert
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), carId) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `the previous car stops updating the statistics once another is selected`() = runTest {
+        // Arrange - the first car keeps its flow open, the way a Room query would
+        val firstCar = UUID.randomUUID()
+        val secondCar = UUID.randomUUID()
+        val firstCarEvents = MutableSharedFlow<List<RefuelEvent>>()
+
+        settingsFlow.value = AppSettings(selectedCarId = firstCar)
+        every {
+            refuelRepository.getAllWithinTime(any(), any(), firstCar)
+        } returns firstCarEvents
+        advanceUntilIdle()
+
+        // Act
+        settingsFlow.value = AppSettings(selectedCarId = secondCar)
+        advanceUntilIdle()
+
+        // Assert - the stale flow can still emit, and it must no longer reach the screen
+        firstCarEvents.tryEmit(
+            listOf(
+                refuelEvent(
+                    1000L,
+                    BigDecimal("10"),
+                    BigDecimal("2"),
+                    BigDecimal("20"),
+                    fullFillUp = true
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertThat(viewModel.refuelStatistics.value).isEqualTo(RefuelStatistics())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an unreadable settings flow still loads and keeps following the car`() = runTest {
+        // Arrange - a corrupt file, which must not crash nor silently stop the car tracking
+        every { settingsRepository.settings } returns flow {
+            throw IOException("unreadable")
+        }
+
+        // Act
+        val rebuilt = OverviewScreenViewModel(
+            refuelRepository,
+            maintenanceRepository,
+            inspectionRepository,
+            settingsRepository
+        )
+        advanceUntilIdle()
+
+        // Assert - the default period is applied and the read falls back to "no car selected"
+        assertThat(rebuilt.dateRangePickerState.selectedEndDateMillis).isNotNull()
+        coVerify(atLeast = 1) { refuelRepository.getAllWithinTime(any(), any(), null) }
+        coVerify(atLeast = 1) { maintenanceRepository.getAllWithinTime(any(), any(), null) }
+        coVerify(atLeast = 1) { inspectionRepository.getAllWithinTime(any(), any(), null) }
+    }
+
+    // endregion
+
     // region Refuel data loading
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `loadRefuelData collects data and clears loading state`() = runTest {
+    fun `reloading the range collects the refuels and clears the loading state`() = runTest {
         val events = listOf(
             refuelEvent(
                 1000L,
@@ -245,52 +384,30 @@ class OverviewScreenViewModelTest {
                 fullFillUp = true
             )
         )
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flowOf(events)
+        every { refuelRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(events)
 
-        viewModel.loadRefuelData(RANGE_START, RANGE_END)
+        viewModel.onDateSelected()
 
         advanceUntilIdle()
 
         assertThat(viewModel.refuelStatistics.value.eventCount).isEqualTo(events.size)
-        assertThat(viewModel.isLoading.value).isFalse()
+        assertThat(viewModel.refuelStatistics.value.isLoading).isFalse()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `loadRefuelData does nothing when end is null`() = runTest {
-        // The init block already triggered one call; a null-bound call must not add another.
-        viewModel.loadRefuelData(RANGE_START, null)
-
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any()) }
-        assertThat(viewModel.refuelStatistics.value).isEqualTo(RefuelStatistics())
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadRefuelData does nothing when start is null`() = runTest {
-        // The init block already triggered one call; a null-bound call must not add another.
-        viewModel.loadRefuelData(null, RANGE_END)
-
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any()) }
-        assertThat(viewModel.refuelStatistics.value).isEqualTo(RefuelStatistics())
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadRefuelData handles flow error by resetting data`() = runTest {
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flow {
+    fun `a failing refuel flow resets the statistics instead of leaving the spinner`() = runTest {
+        every { refuelRepository.getAllWithinTime(any(), any(), any()) } returns flow {
             throw RuntimeException("boom")
         }
 
-        viewModel.loadRefuelData(RANGE_START, RANGE_END)
+        viewModel.onDateSelected()
 
         advanceUntilIdle()
 
         assertThat(viewModel.refuelStatistics.value).isEqualTo(RefuelStatistics())
+        // A failing table must not leave the screen on its spinner for good.
+        assertThat(viewModel.refuelStatistics.value.isLoading).isFalse()
     }
 
     // endregion
@@ -584,10 +701,10 @@ class OverviewScreenViewModelTest {
             )
         )
 
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flowOf(data)
+        every { refuelRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(data)
 
-        // init block + this explicit load
-        viewModel.loadRefuelData(RANGE_START, RANGE_END)
+        // init block + this reload
+        viewModel.onDateSelected()
         advanceUntilIdle()
 
         // 20 / 100 * 100 = 20.00 liquid per hundred distance units
@@ -599,7 +716,7 @@ class OverviewScreenViewModelTest {
         // The same stretch read the other way round: 100 / 20 = 5.00
         assertThat(viewModel.refuelStatistics.value.fuelConsumption).isEqualTo(BigDecimal("5.00"))
         // The stored events did not change, so the repository must not have been queried again.
-        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any()) }
+        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any(), any()) }
     }
 
     @Test
@@ -716,8 +833,8 @@ class OverviewScreenViewModelTest {
             )
         )
 
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flowOf(data)
-        viewModel.loadRefuelData(RANGE_START, RANGE_END)
+        every { refuelRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(data)
+        viewModel.onDateSelected()
         advanceUntilIdle()
 
         unitsFlow.value = Units(fuelConsumption = FuelConsumption.DISTANCE_PER_LIQUID)
@@ -1316,10 +1433,10 @@ class OverviewScreenViewModelTest {
             )
         )
 
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flowOf(data)
+        every { refuelRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(data)
 
-        // init block + this explicit load
-        viewModel.loadRefuelData(RANGE_START, RANGE_END)
+        // init block + this reload
+        viewModel.onDateSelected()
         advanceUntilIdle()
 
         // 10 / 50 * 100 = 20.00 liquid per hundred distance units, one point per interval
@@ -1338,7 +1455,7 @@ class OverviewScreenViewModelTest {
             .containsExactly(february, march)
             .inOrder()
         // The stored events did not change, so the repository must not have been queried again.
-        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any()) }
+        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any(), any()) }
     }
 
     // endregion
@@ -1764,9 +1881,9 @@ class OverviewScreenViewModelTest {
             )
         )
 
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flowOf(data)
+        every { refuelRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(data)
 
-        viewModel.loadRefuelData(RANGE_START, RANGE_END)
+        viewModel.onDateSelected()
         advanceUntilIdle()
 
         unitsFlow.value = Units(fuelConsumption = FuelConsumption.DISTANCE_PER_LIQUID)
@@ -2044,56 +2161,38 @@ class OverviewScreenViewModelTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `loadMaintenanceData collects data and clears loading state`() = runTest {
-        val service = MaintenanceServiceType(id = 1, serviceName = "Oil change")
-        val data = listOf(maintenanceEvent(BigDecimal("50"), service))
-        every { maintenanceRepository.getAllWithinTime(any(), any()) } returns flowOf(data)
+    fun `reloading the range collects the maintenance events and clears the loading state`() =
+        runTest {
+            val service = MaintenanceServiceType(id = 1, serviceName = "Oil change")
+            val data = listOf(maintenanceEvent(BigDecimal("50"), service))
+            every {
+                maintenanceRepository.getAllWithinTime(any(), any(), any())
+            } returns flowOf(data)
 
-        viewModel.loadMaintenanceData(RANGE_START, RANGE_END)
+            viewModel.onDateSelected()
 
-        advanceUntilIdle()
+            advanceUntilIdle()
 
-        assertThat(viewModel.maintenanceStatistics.value.eventCount).isEqualTo(data.size)
-        assertThat(viewModel.isLoading.value).isFalse()
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadMaintenanceData does nothing when end is null`() = runTest {
-        // The init block already triggered one call; a null-bound call must not add another.
-        viewModel.loadMaintenanceData(RANGE_START, null)
-
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any()) }
-        assertThat(viewModel.maintenanceStatistics.value).isEqualTo(MaintenanceStatistics())
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadMaintenanceData does nothing when start is null`() = runTest {
-        // The init block already triggered one call; a null-bound call must not add another.
-        viewModel.loadMaintenanceData(null, RANGE_END)
-
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any()) }
-        assertThat(viewModel.maintenanceStatistics.value).isEqualTo(MaintenanceStatistics())
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadMaintenanceData handles flow error by resetting data`() = runTest {
-        every { maintenanceRepository.getAllWithinTime(any(), any()) } returns flow {
-            throw RuntimeException("boom")
+            assertThat(viewModel.maintenanceStatistics.value.eventCount).isEqualTo(data.size)
+            assertThat(viewModel.maintenanceStatistics.value.isLoading).isFalse()
         }
 
-        viewModel.loadMaintenanceData(RANGE_START, RANGE_END)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a failing maintenance flow resets the statistics instead of leaving the spinner`() =
+        runTest {
+            every { maintenanceRepository.getAllWithinTime(any(), any(), any()) } returns flow {
+                throw RuntimeException("boom")
+            }
 
-        advanceUntilIdle()
+            viewModel.onDateSelected()
 
-        assertThat(viewModel.maintenanceStatistics.value).isEqualTo(MaintenanceStatistics())
-    }
+            advanceUntilIdle()
+
+            assertThat(viewModel.maintenanceStatistics.value).isEqualTo(MaintenanceStatistics())
+            // A failing table must not leave the screen on its spinner for good.
+            assertThat(viewModel.maintenanceStatistics.value.isLoading).isFalse()
+        }
 
     // endregion
 
@@ -2101,58 +2200,40 @@ class OverviewScreenViewModelTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `loadInspectionData collects data and clears loading state`() = runTest {
-        val data = listOf(
-            inspectionEvent(InspectionStatus.PASS),
-            inspectionEvent(InspectionStatus.FAIL)
-        )
-        every { inspectionRepository.getAllWithinTime(any(), any()) } returns flowOf(data)
+    fun `reloading the range collects the inspections and clears the loading state`() =
+        runTest {
+            val data = listOf(
+                inspectionEvent(InspectionStatus.PASS),
+                inspectionEvent(InspectionStatus.FAIL)
+            )
+            every {
+                inspectionRepository.getAllWithinTime(any(), any(), any())
+            } returns flowOf(data)
 
-        viewModel.loadInspectionData(RANGE_START, RANGE_END)
+            viewModel.onDateSelected()
 
-        advanceUntilIdle()
+            advanceUntilIdle()
 
-        assertThat(viewModel.inspectionStatistics.value.totalCount).isEqualTo(2)
-        assertThat(viewModel.isLoading.value).isFalse()
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadInspectionData does nothing when end is null`() = runTest {
-        // The init block already triggered one call; a null-bound call must not add another.
-        viewModel.loadInspectionData(RANGE_START, null)
-
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any()) }
-        assertThat(viewModel.inspectionStatistics.value).isEqualTo(InspectionStatistics())
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadInspectionData does nothing when start is null`() = runTest {
-        // The init block already triggered one call; a null-bound call must not add another.
-        viewModel.loadInspectionData(null, RANGE_END)
-
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any()) }
-        assertThat(viewModel.inspectionStatistics.value).isEqualTo(InspectionStatistics())
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `loadInspectionData handles flow error by resetting data`() = runTest {
-        every { inspectionRepository.getAllWithinTime(any(), any()) } returns flow {
-            throw RuntimeException("boom")
+            assertThat(viewModel.inspectionStatistics.value.totalCount).isEqualTo(2)
+            assertThat(viewModel.inspectionStatistics.value.isLoading).isFalse()
         }
 
-        viewModel.loadInspectionData(RANGE_START, RANGE_END)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a failing inspection flow resets the statistics instead of leaving the spinner`() =
+        runTest {
+            every { inspectionRepository.getAllWithinTime(any(), any(), any()) } returns flow {
+                throw RuntimeException("boom")
+            }
 
-        advanceUntilIdle()
+            viewModel.onDateSelected()
 
-        assertThat(viewModel.inspectionStatistics.value).isEqualTo(InspectionStatistics())
-    }
+            advanceUntilIdle()
+
+            assertThat(viewModel.inspectionStatistics.value).isEqualTo(InspectionStatistics())
+            // A failing table must not leave the screen on its spinner for good.
+            assertThat(viewModel.inspectionStatistics.value.isLoading).isFalse()
+        }
 
     // endregion
 
@@ -2363,11 +2444,17 @@ class OverviewScreenViewModelTest {
         val maintenanceEvents = listOf(maintenanceEvent(BigDecimal("50"), service))
         val inspectionEvents = listOf(inspectionEvent(InspectionStatus.PASS))
 
-        every { refuelRepository.getAllWithinTime(any(), any()) } returns flowOf(refuelEvents)
-        every { maintenanceRepository.getAllWithinTime(any(), any()) } returns flowOf(
+        every {
+            refuelRepository.getAllWithinTime(
+                any(),
+                any(),
+                any()
+            )
+        } returns flowOf(refuelEvents)
+        every { maintenanceRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(
             maintenanceEvents
         )
-        every { inspectionRepository.getAllWithinTime(any(), any()) } returns flowOf(
+        every { inspectionRepository.getAllWithinTime(any(), any(), any()) } returns flowOf(
             inspectionEvents
         )
 
@@ -2376,9 +2463,9 @@ class OverviewScreenViewModelTest {
         advanceUntilIdle()
 
         // init block + onDateSelected = 2 calls each
-        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 2) { maintenanceRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 2) { inspectionRepository.getAllWithinTime(any(), any()) }
+        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 2) { maintenanceRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 2) { inspectionRepository.getAllWithinTime(any(), any(), any()) }
         assertThat(viewModel.refuelStatistics.value.eventCount).isEqualTo(refuelEvents.size)
         assertThat(viewModel.maintenanceStatistics.value.eventCount)
             .isEqualTo(maintenanceEvents.size)
@@ -2399,9 +2486,9 @@ class OverviewScreenViewModelTest {
         assertThat(viewModel.dateRangePickerState.getSelectedStartDate()).isEqualTo(start)
         assertThat(viewModel.dateRangePickerState.getSelectedEndDate()).isEqualTo(LocalDate.now())
         // init block + onEndDateSetToToday = 2 calls each
-        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 2) { maintenanceRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 2) { inspectionRepository.getAllWithinTime(any(), any()) }
+        coVerify(exactly = 2) { refuelRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 2) { maintenanceRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 2) { inspectionRepository.getAllWithinTime(any(), any(), any()) }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -2415,9 +2502,9 @@ class OverviewScreenViewModelTest {
 
         assertThat(viewModel.dateRangePickerState.selectedEndDateMillis).isNull()
         // The init block already triggered one call; an incomplete range must not add another.
-        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any()) }
-        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any()) }
+        coVerify(exactly = 1) { refuelRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 1) { maintenanceRepository.getAllWithinTime(any(), any(), any()) }
+        coVerify(exactly = 1) { inspectionRepository.getAllWithinTime(any(), any(), any()) }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

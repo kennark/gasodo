@@ -1,3 +1,5 @@
+@file:Suppress("UnusedFlow")
+
 package com.gasodoapp.gasodo.core.database.repository
 
 import androidx.paging.PagingSource
@@ -54,13 +56,14 @@ class InspectionRepositoryImplTest {
             makeInspectionEvent(date = LocalDate.of(2025, 5, 15))
         )
 
-        every { dao.getAll() } returns flowOf(expectedEvents)
+        every { dao.getAll(null) } returns flowOf(expectedEvents)
 
         // Act
         var result: List<InspectionEvent> = emptyList()
-        repository.getAll().collect { value -> result = value }
+        repository.getAll(null).collect { value -> result = value }
 
         // Assert
+        verify(exactly = 1) { dao.getAll(null) }
         assertThat(result).isEqualTo(expectedEvents)
         assertThat(result).hasSize(2)
     }
@@ -68,11 +71,11 @@ class InspectionRepositoryImplTest {
     @Test
     fun `getAll returns empty list when DAO returns empty`() = runTest {
         // Arrange
-        every { dao.getAll() } returns flowOf(emptyList())
+        every { dao.getAll(null) } returns flowOf(emptyList())
 
         // Act
         var result: List<InspectionEvent> = emptyList()
-        repository.getAll().collect { value -> result = value }
+        repository.getAll(null).collect { value -> result = value }
 
         // Assert
         assertThat(result).isEmpty()
@@ -83,16 +86,92 @@ class InspectionRepositoryImplTest {
         // Arrange
         val pagingSource = mockk<PagingSource<Int, InspectionEventWithParts>>()
         every { pagingSource.registerInvalidatedCallback(any()) } just runs
-        every { dao.getAllWithPartsOrderByDate() } returns pagingSource
+        every { dao.getAllWithPartsOrderByDate(null) } returns pagingSource
 
         // Act
-        val result = repository.getAllByDatePaged()
+        val result = repository.getAllByDatePaged(null)
         result.take(1).collect()
 
         // Assert
         assertThat(result).isInstanceOf(Flow::class.java)
-        verify(exactly = 1) { dao.getAllWithPartsOrderByDate() }
+        verify(exactly = 1) { dao.getAllWithPartsOrderByDate(null) }
     }
+
+    // region Car scoping
+
+    @Test
+    fun `getAll forwards the car id to the DAO`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        val expectedEvents = listOf(makeInspectionEvent())
+        every { dao.getAll(carId) } returns flowOf(expectedEvents)
+
+        // Act
+        var result: List<InspectionEvent> = emptyList()
+        repository.getAll(carId).collect { value -> result = value }
+
+        // Assert - the resolved car id is forwarded verbatim
+        verify(exactly = 1) { dao.getAll(carId) }
+        assertThat(result).isEqualTo(expectedEvents)
+    }
+
+    @Test
+    fun `getAll with a null car id asks the DAO for every event`() = runTest {
+        // Arrange
+        every { dao.getAll(null) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAll(null).collect { }
+
+        // Assert - null means "no filter", so single car mode keeps reading every stored event
+        verify(exactly = 1) { dao.getAll(null) }
+    }
+
+    @Test
+    fun `getAllByDatePaged forwards the car id to the DAO paging source factory`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        val pagingSource = mockk<PagingSource<Int, InspectionEventWithParts>>()
+        every { pagingSource.registerInvalidatedCallback(any()) } just runs
+        every { dao.getAllWithPartsOrderByDate(carId) } returns pagingSource
+
+        // Act
+        repository.getAllByDatePaged(carId).take(1).collect()
+
+        // Assert
+        verify(exactly = 1) { dao.getAllWithPartsOrderByDate(carId) }
+    }
+
+    @Test
+    fun `getAllWithinTime forwards the car id to the DAO`() = runTest {
+        // Arrange
+        val start = LocalDate.of(2025, 1, 1)
+        val end = LocalDate.of(2025, 12, 31)
+        val carId = UUID.randomUUID()
+        every { dao.getAllInDateRange(start, end, carId) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAllWithinTime(start, end, carId).collect { }
+
+        // Assert
+        verify(exactly = 1) { dao.getAllInDateRange(start, end, carId) }
+    }
+
+    @Test
+    fun `getAllWithinTime with a null car id passes null to the DAO`() = runTest {
+        // Arrange
+        val start = LocalDate.of(2025, 1, 1)
+        val end = LocalDate.of(2025, 12, 31)
+        every { dao.getAllInDateRange(start, end, null) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAllWithinTime(start, end, null).collect { }
+
+        // Assert - null means "no filter", so the DAO must not be scoped to any car
+        verify(exactly = 1) { dao.getAllInDateRange(start, end, null) }
+    }
+
+    // endregion
 
     @Test
     fun `getById delegates to DAO and returns result`() = runTest {

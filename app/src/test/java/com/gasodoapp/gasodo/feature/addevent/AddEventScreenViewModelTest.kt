@@ -23,6 +23,7 @@ import com.gasodoapp.gasodo.core.database.repository.SavedLocationRepository
 import com.gasodoapp.gasodo.core.enums.EventType
 import com.gasodoapp.gasodo.core.enums.InspectionStatus
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
+import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
@@ -67,6 +68,26 @@ class AddEventScreenViewModelTest {
     private lateinit var maintenanceServiceTypeRepository: MaintenanceServiceTypeRepository
     private lateinit var settingsRepository: SettingsRepository
 
+    /**
+     * General preferences the ViewModel reads to resolve the car an event belongs to.
+     */
+    private lateinit var settingsFlow: MutableStateFlow<AppSettings>
+
+    /**
+     * Car the saving tests file their new events under.
+     */
+    private val testCarId = UUID.randomUUID()
+
+    /**
+     * Puts the app in the state it is in once the user has a car.
+     *
+     * New events are refused while no car is selected, so every test that expects a save to
+     * succeed has to select one first.
+     */
+    private fun givenSelectedCar(carId: UUID = testCarId) {
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Before
     fun setup() {
@@ -82,12 +103,16 @@ class AddEventScreenViewModelTest {
         settingsRepository = mockk()
 
         every { settingsRepository.units } returns MutableStateFlow(Units())
+        // `eventCarId` is an extension property over `AppSettings`, so the real resolution logic
+        // runs as long as `settings` is stubbed.
+        settingsFlow = MutableStateFlow(AppSettings())
+        every { settingsRepository.settings } returns settingsFlow
         every { savedStateHandle.get<EventType>(ADD_EVENT_TYPE_ARG) } returns EventType.REFUEL
         every { savedStateHandle.get<String?>(EDIT_EVENT_ID_ARG) } returns null
         every { locationRepository.getAll() } returns emptyFlow()
         every { maintenanceServiceTypeRepository.getAll() } returns emptyFlow()
         every { inspectablePartRepository.getAll() } returns emptyFlow()
-        coEvery { eventRepository.getHighestMileage() } returns null
+        coEvery { eventRepository.getHighestMileage(null) } returns null
 
         viewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -136,7 +161,7 @@ class AddEventScreenViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `mileage field is set on ViewModel initialisation`() = runTest {
-        coEvery { eventRepository.getHighestMileage() } returns 10L
+        coEvery { eventRepository.getHighestMileage(null) } returns 10L
 
         val testViewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -153,7 +178,7 @@ class AddEventScreenViewModelTest {
         advanceUntilIdle()
 
         // 2 for the overwritten mock & setup
-        coVerify(exactly = 2) { eventRepository.getHighestMileage() }
+        coVerify(exactly = 2) { eventRepository.getHighestMileage(null) }
 
         assertThat(testViewModel.mileageField.text.toString()).isEqualTo("10")
     }
@@ -161,6 +186,7 @@ class AddEventScreenViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `onSubmit with Refuel form, calculateCost true and all data correct`() = runTest {
+        givenSelectedCar()
         val higherEvent = DateMileage(LocalDate.now().plusDays(1), 1235)
         val lowerEvent = DateMileage(LocalDate.now().minusDays(1), 1233)
         val mileage = 1234L
@@ -175,8 +201,8 @@ class AddEventScreenViewModelTest {
         viewModel.onRefuelPaymentMethodChange(PaymentMethod.CARD)
         viewModel.notesField.setTextAndPlaceCursorAtEnd(notes)
 
-        coEvery { eventRepository.getDateWithHigherMileage(mileage) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(mileage) } returns lowerEvent
+        coEvery { eventRepository.getDateWithHigherMileage(mileage, testCarId) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(mileage, testCarId) } returns lowerEvent
         coEvery { refuelRepository.upsert(any()) } returns Unit
 
         viewModel.onSubmit()
@@ -406,8 +432,8 @@ class AddEventScreenViewModelTest {
         val date = LocalDate.now()
         val state = AddEventTypeFormState(mileage = mileage, date = date)
 
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When & Then
         assertThat(viewModel.validateBaseValues(state)).isTrue()
@@ -423,8 +449,8 @@ class AddEventScreenViewModelTest {
         val earlierDate = currentDate.minusDays(1) // one day earlier
         val higherEvent = DateMileage(earlierDate, 1500L) // higher mileage, earlier date
 
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When & Then
         assertThat(viewModel.validateBaseValues(state)).isFalse()
@@ -441,8 +467,8 @@ class AddEventScreenViewModelTest {
             val laterDate = currentDate.plusDays(1) // one day later
             val higherEvent = DateMileage(laterDate, 1500L) // higher mileage, later date
 
-            coEvery { eventRepository.getDateWithHigherMileage(any()) } returns higherEvent
-            coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+            coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns higherEvent
+            coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
             // When & Then
             assertThat(viewModel.validateBaseValues(state)).isTrue()
@@ -458,8 +484,8 @@ class AddEventScreenViewModelTest {
         val laterDate = currentDate.plusDays(1) // one day later
         val lowerEvent = DateMileage(laterDate, 500L) // lower mileage, later date
 
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns lowerEvent
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns lowerEvent
 
         // When & Then
         assertThat(viewModel.validateBaseValues(state)).isFalse()
@@ -476,8 +502,8 @@ class AddEventScreenViewModelTest {
             val earlierDate = currentDate.minusDays(1) // one day earlier
             val lowerEvent = DateMileage(earlierDate, 500L) // lower mileage, earlier date
 
-            coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-            coEvery { eventRepository.getDateWithLowerMileage(any()) } returns lowerEvent
+            coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+            coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns lowerEvent
 
             // When & Then
             assertThat(viewModel.validateBaseValues(state)).isTrue()
@@ -494,8 +520,8 @@ class AddEventScreenViewModelTest {
             // Higher mileage event is after the current date (valid)
             val higherEvent = DateMileage(currentDate.plusDays(1), 1500L)
 
-            coEvery { eventRepository.getDateWithHigherMileage(any()) } returns higherEvent
-            coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+            coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns higherEvent
+            coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
             // When & Then
             assertThat(viewModel.validateBaseValues(state)).isTrue()
@@ -577,8 +603,8 @@ class AddEventScreenViewModelTest {
         val earlierDate = currentDate.minusDays(1)
         val higherEvent = DateMileage(earlierDate, 1500L)
 
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When & Then - validation fails, so hasError should be set to true
         assertThat(viewModel.validateBaseValues(state)).isFalse()
@@ -652,6 +678,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with Inspection form stores inspection event`() = runTest {
         // Given
+        givenSelectedCar()
         val higherEvent = DateMileage(LocalDate.now().plusDays(1), 1235)
         val lowerEvent = DateMileage(LocalDate.now().minusDays(1), 1233)
         val mileage = 1234L
@@ -664,8 +691,8 @@ class AddEventScreenViewModelTest {
         viewModel.onStatusChange(InspectionStatus.PASS)
         viewModel.notesField.setTextAndPlaceCursorAtEnd(notes)
 
-        coEvery { eventRepository.getDateWithHigherMileage(mileage) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(mileage) } returns lowerEvent
+        coEvery { eventRepository.getDateWithHigherMileage(mileage, testCarId) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(mileage, testCarId) } returns lowerEvent
         coEvery { inspectionRepository.insertWithUsedParts(any(), any()) } returns Unit
 
         viewModel.onSubmit()
@@ -717,8 +744,8 @@ class AddEventScreenViewModelTest {
         editViewModel.onInspectedPartChange(part)
         editViewModel.onStatusChange(InspectionStatus.CONDITIONAL_PASS)
 
-        coEvery { eventRepository.getDateWithHigherMileage(mileage) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(mileage) } returns lowerEvent
+        coEvery { eventRepository.getDateWithHigherMileage(mileage, null) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(mileage, null) } returns lowerEvent
         coEvery { inspectionRepository.update(any(), any()) } returns Unit
 
         editViewModel.onSubmit()
@@ -981,7 +1008,7 @@ class AddEventScreenViewModelTest {
         )
         coEvery { inspectionRepository.getByIdWithParts(existingId) } returns
                 InspectionEventWithParts(event = inspectionEvent, parts = listOf(part))
-        coEvery { eventRepository.getHighestMileage() } returns null
+        coEvery { eventRepository.getHighestMileage(null) } returns null
 
         val editViewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -1056,7 +1083,7 @@ class AddEventScreenViewModelTest {
             fullFillUp = true
         )
         coEvery { refuelRepository.getById(existingId) } returns refuelEvent
-        coEvery { eventRepository.getHighestMileage() } returns null
+        coEvery { eventRepository.getHighestMileage(null) } returns null
 
         val editViewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -1110,7 +1137,7 @@ class AddEventScreenViewModelTest {
                     event = maintenanceEvent,
                     services = listOf(serviceType)
                 )
-        coEvery { eventRepository.getHighestMileage() } returns null
+        coEvery { eventRepository.getHighestMileage(null) } returns null
 
         val editViewModel = AddEventScreenViewModel(
             refuelRepository,
@@ -1155,20 +1182,21 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with Maintenance validation failure sets hasError`() = runTest {
         // Given - set form type to MAINTENANCE
+        givenSelectedCar()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
 
         // Mock a higher mileage event with earlier date to trigger validation failure
         val earlierDate = LocalDate.now().minusDays(1)
         val higherEvent = DateMileage(earlierDate, 1500L)
-        coEvery { eventRepository.getDateWithHigherMileage(1000L) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(1000L) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(1000L, testCarId) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(1000L, testCarId) } returns null
 
         viewModel.onSubmit()
 
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { eventRepository.getDateWithHigherMileage(1000L) }
+        coVerify(exactly = 1) { eventRepository.getDateWithHigherMileage(1000L, testCarId) }
 
         // Then - validation failed, so hasError is set and nothing is stored
         assertThat(viewModel.hasError.value).isTrue()
@@ -1176,16 +1204,583 @@ class AddEventScreenViewModelTest {
         coVerify(exactly = 0) { maintenanceRepository.update(any(), any()) }
     }
 
+    // region Missing car selection
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car refuses to store a refuel event`() = runTest {
+        // Given - no car selected: an event saved now would be filed under no car and shown by
+        // none of the lists, which filter on the car id
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.REFUEL)
+        viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
+        coEvery { refuelRepository.upsert(any()) } returns Unit
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then - the save is refused and explained instead of silently dropping the event
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        assertThat(viewModel.hasError.value).isTrue()
+        assertThat(viewModel.dismissDialog.value).isFalse()
+        coVerify(exactly = 0) { refuelRepository.upsert(any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car refuses to store a maintenance event`() = runTest {
+        // Given
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.MAINTENANCE)
+        coEvery { maintenanceRepository.insertWithUsedServices(any(), any()) } returns Unit
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        coVerify(exactly = 0) { maintenanceRepository.insertWithUsedServices(any(), any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car refuses to store an inspection event`() = runTest {
+        // Given
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.INSPECTION)
+        viewModel.onStatusChange(InspectionStatus.PASS)
+        coEvery { inspectionRepository.insertWithUsedParts(any(), any()) } returns Unit
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        coVerify(exactly = 0) { inspectionRepository.insertWithUsedParts(any(), any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car skips the date and mileage lookups`() = runTest {
+        // Given - the form would otherwise ask the database about neighbouring events
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.MAINTENANCE)
+        viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then - the save cannot succeed, so the scoped lookups are not worth running
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        coVerify(exactly = 0) { eventRepository.getDateWithHigherMileage(any(), any()) }
+        coVerify(exactly = 0) { eventRepository.getDateWithLowerMileage(any(), any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car reports the field errors as well`() = runTest {
+        // Given - a missing car must not hide the problems of the fields themselves
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.REFUEL)
+        viewModel.amountTextField.setTextAndPlaceCursorAtEnd("0")
+        viewModel.costTextField.setTextAndPlaceCursorAtEnd("20.00")
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        assertThat(viewModel.formErrors.value.amount).isEqualTo(FieldError.AMOUNT_NOT_POSITIVE)
+        assertThat(viewModel.formErrors.value.errorCount).isEqualTo(1)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `the missing car error goes away once a car is selected`() = runTest {
+        // Given - a save refused for the missing selection
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.MAINTENANCE)
+        coEvery { maintenanceRepository.insertWithUsedServices(any(), any()) } returns Unit
+        viewModel.onSubmit()
+        advanceUntilIdle()
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+
+        // When - the user picks a car and submits again
+        givenSelectedCar()
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value).isEqualTo(AddEventFormErrors())
+        coVerify(exactly = 1) {
+            maintenanceRepository.insertWithUsedServices(
+                event = match { it.base.carId == testCarId },
+                services = any()
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `editing an event does not need a selected car`() = runTest {
+        // Given - the selection was cleared after the event was recorded; the event keeps its car
+        val existingId = UUID.randomUUID()
+        val originalCarId = UUID.randomUUID()
+        coEvery { savedStateHandle.get<String?>(EDIT_EVENT_ID_ARG) } returns existingId.toString()
+        coEvery { savedStateHandle.get<EventType>(ADD_EVENT_TYPE_ARG) } returns EventType.REFUEL
+        coEvery { refuelRepository.getById(existingId) } returns RefuelEvent(
+            id = existingId,
+            base = BaseColumns(date = LocalDate.now(), mileage = 1000, carId = originalCarId),
+            amountLiters = BigDecimal("10.00"),
+            pricePerLiter = null,
+            totalCost = null,
+            paymentMethod = null,
+            fullFillUp = false
+        )
+
+        val editViewModel = AddEventScreenViewModel(
+            refuelRepository,
+            inspectionRepository,
+            inspectablePartRepository,
+            maintenanceRepository,
+            eventRepository,
+            locationRepository,
+            maintenanceServiceTypeRepository,
+            settingsRepository,
+            savedStateHandle
+        )
+        advanceUntilIdle()
+
+        editViewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
+        editViewModel.onFormTypeChange(EventType.REFUEL)
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
+        coEvery { refuelRepository.upsert(any()) } returns Unit
+
+        // When
+        editViewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then - no car error, and the event stays with the car it already had
+        assertThat(editViewModel.formErrors.value.form).isNull()
+        coVerify(exactly = 1) {
+            refuelRepository.upsert(event = match { it.id == existingId })
+        }
+        coVerify(exactly = 1) {
+            refuelRepository.upsert(event = match { it.base.carId == originalCarId })
+        }
+    }
+
+    // endregion
+
+    // region Car scoping
+
+    @Test
+    fun `storeRefuelEvent assigns the selected car`() = runTest {
+        // Given
+        val carId = UUID.randomUUID()
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+        val baseState = AddEventTypeFormState(
+            date = LocalDate.now(),
+            mileage = 1234,
+            location = null,
+            notes = "notes"
+        )
+        val refuelState = RefuelEventFormState(amount = BigDecimal("10.00"))
+
+        coEvery { refuelRepository.upsert(any()) } returns Unit
+
+        // When
+        viewModel.storeRefuelEvent(refuelState, baseState)
+
+        // Then - the event is filed under the car the app currently shows
+        coVerify(exactly = 1) {
+            refuelRepository.upsert(event = match { it.base.carId == carId })
+        }
+    }
+
+    @Test
+    fun `storeRefuelEvent without selected car leaves the car empty`() = runTest {
+        // Given
+        val baseState = AddEventTypeFormState(
+            date = LocalDate.now(),
+            mileage = 1234,
+            location = null,
+            notes = "notes"
+        )
+        val refuelState = RefuelEventFormState(amount = BigDecimal("10.00"))
+
+        coEvery { refuelRepository.upsert(any()) } returns Unit
+
+        // When
+        viewModel.storeRefuelEvent(refuelState, baseState)
+
+        // Then - no car is set, so the event stays visible
+        coVerify(exactly = 1) {
+            refuelRepository.upsert(event = match { it.base.carId == null })
+        }
+    }
+
+    @Test
+    fun `storeMaintenanceEvent assigns the selected car`() = runTest {
+        // Given
+        val carId = UUID.randomUUID()
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+        val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1500)
+        val serviceType = MaintenanceServiceType(serviceName = "Oil Change")
+        val maintenanceState = MaintenanceEventFormState(doneWork = setOf(serviceType))
+
+        coEvery { maintenanceRepository.insertWithUsedServices(any(), any()) } returns Unit
+
+        // When
+        viewModel.storeMaintenanceEvent(maintenanceState, baseState)
+
+        // Then
+        coVerify(exactly = 1) {
+            maintenanceRepository.insertWithUsedServices(
+                event = match { it.base.carId == carId },
+                services = setOf(serviceType)
+            )
+        }
+    }
+
+    @Test
+    fun `storeMaintenanceEvent without selected car leaves the car empty`() = runTest {
+        // Given
+        val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1500)
+        val maintenanceState = MaintenanceEventFormState()
+
+        coEvery { maintenanceRepository.insertWithUsedServices(any(), any()) } returns Unit
+
+        // When
+        viewModel.storeMaintenanceEvent(maintenanceState, baseState)
+
+        // Then
+        coVerify(exactly = 1) {
+            maintenanceRepository.insertWithUsedServices(
+                event = match { it.base.carId == null },
+                services = any()
+            )
+        }
+    }
+
+    @Test
+    fun `storeInspectionEvent assigns the selected car`() = runTest {
+        // Given
+        val carId = UUID.randomUUID()
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+        val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1234)
+        val inspectionState = InspectionEventFormState(status = InspectionStatus.PASS)
+
+        coEvery { inspectionRepository.insertWithUsedParts(any(), any()) } returns Unit
+
+        // When
+        viewModel.storeInspectionEvent(inspectionState, baseState)
+
+        // Then
+        coVerify(exactly = 1) {
+            inspectionRepository.insertWithUsedParts(
+                event = match { it.base.carId == carId },
+                parts = any()
+            )
+        }
+    }
+
+    @Test
+    fun `storeInspectionEvent without selected car leaves the car empty`() = runTest {
+        // Given
+        val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1234)
+        val inspectionState = InspectionEventFormState(status = InspectionStatus.PASS)
+
+        coEvery { inspectionRepository.insertWithUsedParts(any(), any()) } returns Unit
+
+        // When
+        viewModel.storeInspectionEvent(inspectionState, baseState)
+
+        // Then
+        coVerify(exactly = 1) {
+            inspectionRepository.insertWithUsedParts(
+                event = match { it.base.carId == null },
+                parts = any()
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `editing a refuel event keeps the car it was recorded for`() = runTest {
+        // Given - an event belonging to the first car, while a second car is selected now
+        val existingId = UUID.randomUUID()
+        val originalCarId = UUID.randomUUID()
+        val otherCarId = UUID.randomUUID()
+        coEvery { savedStateHandle.get<String?>(EDIT_EVENT_ID_ARG) } returns existingId.toString()
+        coEvery { savedStateHandle.get<EventType>(ADD_EVENT_TYPE_ARG) } returns EventType.REFUEL
+        coEvery { refuelRepository.getById(existingId) } returns RefuelEvent(
+            id = existingId,
+            base = BaseColumns(date = LocalDate.now(), mileage = 1000, carId = originalCarId),
+            amountLiters = BigDecimal("10.00"),
+            pricePerLiter = null,
+            totalCost = null,
+            paymentMethod = null,
+            fullFillUp = false
+        )
+        settingsFlow.value = AppSettings(selectedCarId = otherCarId)
+
+        val editViewModel = AddEventScreenViewModel(
+            refuelRepository,
+            inspectionRepository,
+            inspectablePartRepository,
+            maintenanceRepository,
+            eventRepository,
+            locationRepository,
+            maintenanceServiceTypeRepository,
+            settingsRepository,
+            savedStateHandle
+        )
+        advanceUntilIdle()
+
+        val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1000)
+        val refuelState = RefuelEventFormState(amount = BigDecimal("10.00"))
+        coEvery { refuelRepository.upsert(any()) } returns Unit
+
+        // When
+        editViewModel.storeRefuelEvent(refuelState, baseState)
+
+        // Then - the event stays with its own car, not the one selected in settings
+        coVerify(exactly = 1) {
+            refuelRepository.upsert(event = match { it.base.carId == originalCarId })
+        }
+        coVerify(exactly = 0) {
+            refuelRepository.upsert(event = match { it.base.carId == otherCarId })
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `editing a maintenance event keeps the car it was recorded for`() = runTest {
+        // Given
+        val existingId = UUID.randomUUID()
+        val originalCarId = UUID.randomUUID()
+        val otherCarId = UUID.randomUUID()
+        coEvery { savedStateHandle.get<String?>(EDIT_EVENT_ID_ARG) } returns existingId.toString()
+        coEvery { savedStateHandle.get<EventType>(ADD_EVENT_TYPE_ARG) } returns EventType.MAINTENANCE
+        coEvery { maintenanceRepository.getByIdWithServiceTypes(existingId) } returns
+                MaintenanceEventWithServices(
+                    event = MaintenanceEvent(
+                        id = existingId,
+                        base = BaseColumns(
+                            date = LocalDate.now(),
+                            mileage = 1000,
+                            carId = originalCarId
+                        ),
+                        totalCost = null,
+                        paymentMethod = null
+                    ),
+                    services = emptyList()
+                )
+        settingsFlow.value = AppSettings(selectedCarId = otherCarId)
+
+        val editViewModel = AddEventScreenViewModel(
+            refuelRepository,
+            inspectionRepository,
+            inspectablePartRepository,
+            maintenanceRepository,
+            eventRepository,
+            locationRepository,
+            maintenanceServiceTypeRepository,
+            settingsRepository,
+            savedStateHandle
+        )
+        advanceUntilIdle()
+
+        val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1000)
+        coEvery { maintenanceRepository.update(any(), any()) } returns Unit
+
+        // When
+        editViewModel.storeMaintenanceEvent(MaintenanceEventFormState(), baseState)
+
+        // Then
+        coVerify(exactly = 1) {
+            maintenanceRepository.update(
+                event = match { it.base.carId == originalCarId },
+                services = any()
+            )
+        }
+        coVerify(exactly = 0) {
+            maintenanceRepository.update(
+                event = match { it.base.carId == otherCarId },
+                services = any()
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `editing an inspection event keeps the car it was recorded for`() = runTest {
+        // Given
+        val existingId = UUID.randomUUID()
+        val originalCarId = UUID.randomUUID()
+        val otherCarId = UUID.randomUUID()
+        coEvery { savedStateHandle.get<String?>(EDIT_EVENT_ID_ARG) } returns existingId.toString()
+        coEvery { savedStateHandle.get<EventType>(ADD_EVENT_TYPE_ARG) } returns EventType.INSPECTION
+        coEvery { inspectionRepository.getByIdWithParts(existingId) } returns
+                InspectionEventWithParts(
+                    event = InspectionEvent(
+                        id = existingId,
+                        base = BaseColumns(
+                            date = LocalDate.now(),
+                            mileage = 1000,
+                            carId = originalCarId
+                        ),
+                        status = InspectionStatus.PASS
+                    ),
+                    parts = emptyList()
+                )
+        settingsFlow.value = AppSettings(selectedCarId = otherCarId)
+
+        val editViewModel = AddEventScreenViewModel(
+            refuelRepository,
+            inspectionRepository,
+            inspectablePartRepository,
+            maintenanceRepository,
+            eventRepository,
+            locationRepository,
+            maintenanceServiceTypeRepository,
+            settingsRepository,
+            savedStateHandle
+        )
+        advanceUntilIdle()
+
+        val baseState = AddEventTypeFormState(date = LocalDate.now(), mileage = 1000)
+        coEvery { inspectionRepository.update(any(), any()) } returns Unit
+
+        // When
+        editViewModel.storeInspectionEvent(InspectionEventFormState(), baseState)
+
+        // Then
+        coVerify(exactly = 1) {
+            inspectionRepository.update(
+                event = match { it.base.carId == originalCarId },
+                parts = any()
+            )
+        }
+        coVerify(exactly = 0) {
+            inspectionRepository.update(
+                event = match { it.base.carId == otherCarId },
+                parts = any()
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `the mileage auto-fill reads the highest mileage of the selected car`() = runTest {
+        // Given - a car selected before the form opens
+        val carId = UUID.randomUUID()
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+        coEvery { eventRepository.getHighestMileage(carId) } returns 4242L
+
+        // When
+        val multiCarViewModel = AddEventScreenViewModel(
+            refuelRepository,
+            inspectionRepository,
+            inspectablePartRepository,
+            maintenanceRepository,
+            eventRepository,
+            locationRepository,
+            maintenanceServiceTypeRepository,
+            settingsRepository,
+            savedStateHandle
+        )
+        advanceUntilIdle()
+
+        // Then - the lookup is scoped to the selected car and fills the field
+        coVerify(exactly = 1) { eventRepository.getHighestMileage(carId) }
+        assertThat(multiCarViewModel.mileageField.text.toString()).isEqualTo("4242")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `the mileage auto-fill reads every car without a selected one`() = runTest {
+        // Given
+        coEvery { eventRepository.getHighestMileage(null) } returns 4242L
+
+        // When
+        AddEventScreenViewModel(
+            refuelRepository,
+            inspectionRepository,
+            inspectablePartRepository,
+            maintenanceRepository,
+            eventRepository,
+            locationRepository,
+            maintenanceServiceTypeRepository,
+            settingsRepository,
+            savedStateHandle
+        )
+        advanceUntilIdle()
+
+        // Then - no car filter, so the highest mileage across every stored event is used
+        coVerify(exactly = 2) { eventRepository.getHighestMileage(null) }
+    }
+
+    @Test
+    fun `validateBaseValues scopes the lookups to the selected car`() = runTest {
+        // Given
+        val carId = UUID.randomUUID()
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+        val mileage = 1000L
+        val state = AddEventTypeFormState(mileage = mileage, date = LocalDate.now())
+        coEvery { eventRepository.getDateWithHigherMileage(mileage, carId) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(mileage, carId) } returns null
+
+        // When
+        val valid = viewModel.validateBaseValues(state)
+
+        // Then - both lookups use the selected car, never the unfiltered variant
+        assertThat(valid).isTrue()
+        coVerify(exactly = 1) { eventRepository.getDateWithHigherMileage(mileage, carId) }
+        coVerify(exactly = 1) { eventRepository.getDateWithLowerMileage(mileage, carId) }
+        coVerify(exactly = 0) { eventRepository.getDateWithHigherMileage(mileage, null) }
+        coVerify(exactly = 0) { eventRepository.getDateWithLowerMileage(mileage, null) }
+    }
+
+    @Test
+    fun `validateBaseValues reads every car without selected car`() = runTest {
+        // Given
+        val mileage = 1000L
+        val state = AddEventTypeFormState(mileage = mileage, date = LocalDate.now())
+        coEvery { eventRepository.getDateWithHigherMileage(mileage, null) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(mileage, null) } returns null
+
+        // When
+        val valid = viewModel.validateBaseValues(state)
+
+        // Then
+        assertThat(valid).isTrue()
+        coVerify(exactly = 1) { eventRepository.getDateWithHigherMileage(mileage, null) }
+        coVerify(exactly = 1) { eventRepository.getDateWithLowerMileage(mileage, null) }
+    }
+
+    // endregion
+
     // region Per-field validation
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `onSubmit with completely empty form succeeds`() = runTest {
         // Given - nothing filled in at all; empty fields are allowed by design
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
         coEvery { maintenanceRepository.insertWithUsedServices(any(), any()) } returns Unit
 
         // When
@@ -1202,14 +1797,15 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with unparsable amount reports invalid amount`() = runTest {
         // Given - the input transformation allows multiple separators through
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
         viewModel.amountTextField.setTextAndPlaceCursorAtEnd("1,2,3")
         viewModel.onCalculateCostChange(true)
         viewModel.pricePerLiterTextField.setTextAndPlaceCursorAtEnd("2.00")
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When
         viewModel.onSubmit()
@@ -1224,13 +1820,14 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with zero amount reports non positive amount`() = runTest {
         // Given - a 0 amount would make the derived price per liter divide by zero
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
         viewModel.amountTextField.setTextAndPlaceCursorAtEnd("0")
         viewModel.costTextField.setTextAndPlaceCursorAtEnd("20.00")
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When
         viewModel.onSubmit()
@@ -1246,12 +1843,13 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with negative cost reports negative cost`() = runTest {
         // Given
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
         viewModel.costTextField.setTextAndPlaceCursorAtEnd("-5")
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When
         viewModel.onSubmit()
@@ -1266,11 +1864,12 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with too many mileage digits reports invalid mileage`() = runTest {
         // Given - a value that does not fit in a Long
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("99999999999999999999")
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When
         viewModel.onSubmit()
@@ -1285,12 +1884,13 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with empty Refuel form reports no errors`() = runTest {
         // Given - only the mileage is filled in, everything else is intentionally blank
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
         viewModel.onCalculateCostChange(true)
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
         coEvery { refuelRepository.upsert(any()) } returns Unit
 
         // When
@@ -1307,14 +1907,15 @@ class AddEventScreenViewModelTest {
     @Test
     fun `fixing an invalid value clears its error on the next submit`() = runTest {
         // Given - an invalid amount left an error behind
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
         viewModel.amountTextField.setTextAndPlaceCursorAtEnd("abc")
         viewModel.onCalculateCostChange(true)
         viewModel.pricePerLiterTextField.setTextAndPlaceCursorAtEnd("2.00")
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
         coEvery { refuelRepository.upsert(any()) } returns Unit
         viewModel.onSubmit()
         advanceUntilIdle()
@@ -1335,6 +1936,7 @@ class AddEventScreenViewModelTest {
     fun `onSubmit with conflicting mileage and date reports conflict on both fields`() = runTest {
         // Let the init coroutine settle first: it seeds the mileage field, exactly like it
         // does before the user can touch the form in the real app.
+        givenSelectedCar()
         advanceUntilIdle()
 
         // Given - a higher mileage event that happened in the past
@@ -1344,9 +1946,9 @@ class AddEventScreenViewModelTest {
         viewModel.onServiceTypeChange(MaintenanceServiceType(id = 1L, serviceName = "Oil"))
 
         val earlierDate = LocalDate.now().minusDays(1)
-        coEvery { eventRepository.getDateWithHigherMileage(1000L) } returns
+        coEvery { eventRepository.getDateWithHigherMileage(1000L, testCarId) } returns
                 DateMileage(earlierDate, 1500L)
-        coEvery { eventRepository.getDateWithLowerMileage(1000L) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(1000L, testCarId) } returns null
 
         viewModel.onSubmit()
         advanceUntilIdle()
@@ -1361,12 +1963,13 @@ class AddEventScreenViewModelTest {
     @Test
     fun `hasError is true while a field holds an invalid value`() = runTest {
         // Given
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
         viewModel.amountTextField.setTextAndPlaceCursorAtEnd("0")
-        coEvery { eventRepository.getDateWithHigherMileage(any()) } returns null
-        coEvery { eventRepository.getDateWithLowerMileage(any()) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
 
         // When
         viewModel.onSubmit()

@@ -2,12 +2,14 @@ package com.gasodoapp.gasodo.core.database
 
 import com.gasodoapp.gasodo.core.database.dao.InspectablePartDao
 import com.gasodoapp.gasodo.core.database.dao.MaintenanceServiceTypeDao
+import com.gasodoapp.gasodo.core.database.entity.Car
 import com.gasodoapp.gasodo.core.database.entity.InspectablePart
 import com.gasodoapp.gasodo.core.database.entity.InspectionEvent
 import com.gasodoapp.gasodo.core.database.entity.MaintenanceEvent
 import com.gasodoapp.gasodo.core.database.entity.MaintenanceServiceType
 import com.gasodoapp.gasodo.core.database.entity.RefuelEvent
 import com.gasodoapp.gasodo.core.database.entity.SavedLocation
+import com.gasodoapp.gasodo.core.enums.FuelType
 import com.gasodoapp.gasodo.core.enums.InspectionStatus
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
 import java.math.BigDecimal
@@ -26,12 +28,14 @@ fun baseColumns(
     savedLocationId: UUID? = null,
     photoUris: List<String> = emptyList(),
     notes: String = "",
+    carId: UUID? = null,
 ): BaseColumns = BaseColumns(
     date = date,
     mileage = mileage,
     savedLocationId = savedLocationId,
     photoUris = photoUris,
     notes = notes,
+    carId = carId,
 )
 
 fun refuelEvent(
@@ -46,9 +50,17 @@ fun refuelEvent(
     fullFillUp: Boolean = true,
     photoUris: List<String> = emptyList(),
     notes: String = "",
+    carId: UUID? = null,
 ): RefuelEvent = RefuelEvent(
     id = id,
-    base = baseColumns(date, mileage, savedLocationId, photoUris, notes),
+    base = baseColumns(
+        date = date,
+        mileage = mileage,
+        savedLocationId = savedLocationId,
+        photoUris = photoUris,
+        notes = notes,
+        carId = carId,
+    ),
     amountLiters = amountLiters,
     pricePerLiter = pricePerLiter,
     totalCost = totalCost,
@@ -65,9 +77,17 @@ fun maintenanceEvent(
     paymentMethod: PaymentMethod? = null,
     photoUris: List<String> = emptyList(),
     notes: String = "",
+    carId: UUID? = null,
 ): MaintenanceEvent = MaintenanceEvent(
     id = id,
-    base = baseColumns(date, mileage, savedLocationId, photoUris, notes),
+    base = baseColumns(
+        date = date,
+        mileage = mileage,
+        savedLocationId = savedLocationId,
+        photoUris = photoUris,
+        notes = notes,
+        carId = carId,
+    ),
     totalCost = totalCost,
     paymentMethod = paymentMethod,
 )
@@ -81,11 +101,39 @@ fun inspectionEvent(
     findings: List<String> = emptyList(),
     photoUris: List<String> = emptyList(),
     notes: String = "",
+    carId: UUID? = null,
 ): InspectionEvent = InspectionEvent(
     id = id,
-    base = baseColumns(date, mileage, savedLocationId, photoUris, notes),
+    base = baseColumns(
+        date = date,
+        mileage = mileage,
+        savedLocationId = savedLocationId,
+        photoUris = photoUris,
+        notes = notes,
+        carId = carId,
+    ),
     status = status,
     findings = findings,
+)
+
+fun car(
+    id: UUID = UUID.randomUUID(),
+    name: String = "Daily Driver",
+    make: String? = null,
+    model: String? = null,
+    fuelType: FuelType? = null,
+    purchaseDate: LocalDate? = null,
+    vin: String? = null,
+    licensePlate: String? = null,
+): Car = Car(
+    id = id,
+    name = name,
+    make = make,
+    model = model,
+    fuelType = fuelType,
+    purchaseDate = purchaseDate,
+    vin = vin,
+    licensePlate = licensePlate,
 )
 
 fun savedLocation(

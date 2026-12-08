@@ -440,4 +440,5 @@ class SettingsScreenViewModelTest {
         coVerify(exactly = 0) { repository.setCurrencySymbol(any()) }
         coVerify(exactly = 0) { repository.setFuelConsumption(any()) }
     }
+
 }

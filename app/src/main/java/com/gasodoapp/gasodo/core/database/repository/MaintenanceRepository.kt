@@ -12,7 +12,13 @@ import java.util.UUID
  * Repository interface for maintenance events.
  */
 interface MaintenanceRepository {
-    fun getAllByDatePaged(): Flow<PagingData<MaintenanceEventWithServices>>
+    /**
+     * Paged events ordered by date, newest first.
+     *
+     * @param carId Id of the car to scope the read to, or `null` to read the events of every car
+     *   (single car mode).
+     */
+    fun getAllByDatePaged(carId: UUID?): Flow<PagingData<MaintenanceEventWithServices>>
     suspend fun getById(id: UUID): MaintenanceEvent?
     suspend fun getByIdWithServiceTypes(id: UUID): MaintenanceEventWithServices?
     suspend fun insert(event: MaintenanceEvent)
@@ -28,5 +34,14 @@ interface MaintenanceRepository {
         services: Set<MaintenanceServiceType> = emptySet()
     )
 
-    fun getAllWithinTime(start: LocalDate, end: LocalDate): Flow<List<MaintenanceEventWithServices>>
+    /**
+     * Events whose date falls in the inclusive [start] to [end] range.
+     *
+     * @param carId Id of the car to scope the read to
+     */
+    fun getAllWithinTime(
+        start: LocalDate,
+        end: LocalDate,
+        carId: UUID?
+    ): Flow<List<MaintenanceEventWithServices>>
 }

@@ -25,17 +25,17 @@ class InspectionRepositoryImpl @Inject constructor(
     private val usedPartDao: UsedInspectablePartDao,
 ) : InspectionRepository {
 
-    override fun getAll(): Flow<List<InspectionEvent>> =
-        dao.getAll()
+    override fun getAll(carId: UUID?): Flow<List<InspectionEvent>> =
+        dao.getAll(carId)
 
-    override fun getAllByDatePaged(): Flow<PagingData<InspectionEventWithParts>> {
+    override fun getAllByDatePaged(carId: UUID?): Flow<PagingData<InspectionEventWithParts>> {
         return Pager(
             config = PagingConfig(
                 pageSize = 20,
                 enablePlaceholders = false,
                 prefetchDistance = 5
             ),
-            pagingSourceFactory = { dao.getAllWithPartsOrderByDate() }
+            pagingSourceFactory = { dao.getAllWithPartsOrderByDate(carId) }
         ).flow
     }
 
@@ -83,7 +83,8 @@ class InspectionRepositoryImpl @Inject constructor(
 
     override fun getAllWithinTime(
         start: LocalDate,
-        end: LocalDate
+        end: LocalDate,
+        carId: UUID?
     ): Flow<List<InspectionEventWithParts>> =
-        dao.getAllInDateRange(start, end)
+        dao.getAllInDateRange(start, end, carId)
 }

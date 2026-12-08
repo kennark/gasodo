@@ -31,6 +31,7 @@ import com.gasodoapp.gasodo.core.enums.InspectionStatus
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
 import com.gasodoapp.gasodo.feature.navigation.ADD_EVENT_TYPE_ARG
 import com.gasodoapp.gasodo.feature.navigation.EDIT_EVENT_ID_ARG
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,7 +61,7 @@ class AddEventScreenViewModel @Inject constructor(
     private val eventRepository: EventRepository,
     private val locationRepository: SavedLocationRepository,
     private val maintenanceServiceTypeRepository: MaintenanceServiceTypeRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -144,6 +146,13 @@ class AddEventScreenViewModel @Inject constructor(
     private var baselineRefuelUiState: RefuelEventFormState = RefuelEventFormState()
     private var baselineMaintenanceUiState = MaintenanceEventFormState()
     private var baselineInspectionUiState = InspectionEventFormState()
+
+    /**
+     * Car of the event being edited, or `null` for a new event and for events stored before cars
+     * existed. Kept separate from the form state so re-saving an old event cannot move it to the
+     * car that happens to be selected now.
+     */
+    private var carIdOfEditedEvent: UUID? = null
 
     /**
      * Snapshot the current form contents so that [isFormDirty] reports false
@@ -285,7 +294,9 @@ class AddEventScreenViewModel @Inject constructor(
                 }
             } else {
                 mileageField.setTextAndPlaceCursorAtEnd(
-                    eventRepository.getHighestMileage()?.toString() ?: ""
+                    eventRepository.getHighestMileage(
+                        settingsRepository.settings.first().selectedCarId
+                    )?.toString() ?: ""
                 )
             }
             captureDirtyBaseline()
@@ -329,6 +340,8 @@ class AddEventScreenViewModel @Inject constructor(
             maintenanceRepository.getByIdWithServiceTypes(id)
 
         if (eventWithServices != null) {
+            carIdOfEditedEvent = eventWithServices.event.base.carId
+
             _baseUiState.value = AddEventTypeFormState(
                 type = EventType.MAINTENANCE,
                 mileage = eventWithServices.event.base.mileage,
@@ -369,6 +382,8 @@ class AddEventScreenViewModel @Inject constructor(
             inspectionRepository.getByIdWithParts(id)
 
         if (eventWithParts != null) {
+            carIdOfEditedEvent = eventWithParts.event.base.carId
+
             _baseUiState.value = AddEventTypeFormState(
                 type = EventType.INSPECTION,
                 mileage = eventWithParts.event.base.mileage,
@@ -402,6 +417,8 @@ class AddEventScreenViewModel @Inject constructor(
         val event: RefuelEvent? = refuelRepository.getById(id)
 
         if (event != null) {
+            carIdOfEditedEvent = event.base.carId
+
             _baseUiState.value = AddEventTypeFormState(
                 type = EventType.REFUEL,
                 mileage = event.base.mileage,
@@ -491,30 +508,50 @@ class AddEventScreenViewModel @Inject constructor(
      * Empty fields are valid by design; only values that cannot be stored as entered are
      * reported. Purely computational apart from [validateBaseValues], which queries the
      * database for the date/mileage consistency rule.
+     *
+     * A new event also needs a car: every list filters on one, so an event saved without it would
+     * exist in the database but never be shown. That problem has no field to attach to, so it is
+     * reported on the form. It does not replace the field errors, so the user sees every problem
+     * at once instead of fixing them one submit at a time.
+     *
+     * An edited event keeps the car it already has ([carIdOfEditedEvent]), so editing does not
+     * require a selection.
      */
-    internal suspend fun validate(baseState: AddEventTypeFormState): AddEventFormErrors =
-        baseState.type.let { type ->
-            when (type) {
-                EventType.REFUEL -> validateRefuel()
-                EventType.MAINTENANCE -> validateMaintenance()
-                EventType.INSPECTION -> AddEventFormErrors()
-            }
-        }.let { errors ->
-            when {
-                // Mileage is optional, but something that does not fit in a Long
-                // would otherwise be silently dropped on save.
-                mileageField.text.isNotBlank() && baseState.mileage == null ->
-                    errors.copy(mileage = FieldError.MILEAGE_INVALID)
+    internal suspend fun validate(baseState: AddEventTypeFormState): AddEventFormErrors {
+        val carError =
+            if (id == null && selectedCarId() == null) FieldError.NO_CAR_SELECTED else null
 
-                !validateBaseValues(baseState) ->
-                    errors.copy(
-                        mileage = FieldError.DATE_MILEAGE_CONFLICT,
-                        date = FieldError.DATE_MILEAGE_CONFLICT
-                    )
-
-                else -> errors
-            }
+        val fieldErrors = when (baseState.type) {
+            EventType.REFUEL -> validateRefuel()
+            EventType.MAINTENANCE -> validateMaintenance()
+            EventType.INSPECTION -> AddEventFormErrors()
         }
+
+        val validated = when {
+            // Mileage is optional, but something that does not fit in a Long
+            // would otherwise be silently dropped on save.
+            mileageField.text.isNotBlank() && baseState.mileage == null ->
+                fieldErrors.copy(mileage = FieldError.MILEAGE_INVALID)
+
+            // The date/mileage lookups are scoped to a car and the save cannot succeed without
+            // one, so asking the database would only cost time.
+            carError == null && !validateBaseValues(baseState) ->
+                fieldErrors.copy(
+                    mileage = FieldError.DATE_MILEAGE_CONFLICT,
+                    date = FieldError.DATE_MILEAGE_CONFLICT
+                )
+
+            else -> fieldErrors
+        }
+
+        return validated.copy(form = carError)
+    }
+
+    /**
+     * Car a new event would be stored with, or `null` when the user has not picked one.
+     */
+    private suspend fun selectedCarId(): UUID? =
+        settingsRepository.selectedCarIdFlow.first()
 
     private fun validateRefuel(): AddEventFormErrors {
         val state = _refuelUiState.value
@@ -602,12 +639,14 @@ class AddEventScreenViewModel @Inject constructor(
 
         // Validate, that there does not exist any event with higher mileage, but past date (give error on it)
         if (baseState.date != null && baseState.mileage != null) {
-            val higherEvent = eventRepository.getDateWithHigherMileage(baseState.mileage)
+            val carId = settingsRepository.settings.first().selectedCarId
+
+            val higherEvent = eventRepository.getDateWithHigherMileage(baseState.mileage, carId)
             if (higherEvent != null) {
                 if (higherEvent.date < baseState.date)
                     return false
             }
-            val lowerEvent = eventRepository.getDateWithLowerMileage(baseState.mileage)
+            val lowerEvent = eventRepository.getDateWithLowerMileage(baseState.mileage, carId)
             if (lowerEvent != null) {
                 if (lowerEvent.date > baseState.date)
                     return false
@@ -621,12 +660,19 @@ class AddEventScreenViewModel @Inject constructor(
         refuelState: RefuelEventFormState,
         baseState: AddEventTypeFormState
     ) {
+        // Keep the car an edited event already belongs to instead of the one selected now.
+        val carId = if (id != null) {
+            carIdOfEditedEvent
+        } else {
+            selectedCarId()
+        }
+
         val baseColumns = BaseColumns(
             date = baseState.date,
             mileage = baseState.mileage,
             savedLocationId = baseState.location?.id,
-            notes = baseState.notes
-
+            notes = baseState.notes,
+            carId = carId
         )
 
         val event = RefuelEvent(
@@ -657,11 +703,19 @@ class AddEventScreenViewModel @Inject constructor(
                 storeInspectablePartIfNotExist(part)
         }
 
+        // Keep the car an edited event already belongs to instead of the one selected now.
+        val carId = if (id != null) {
+            carIdOfEditedEvent
+        } else {
+            selectedCarId()
+        }
+
         val baseColumns = BaseColumns(
             date = baseState.date,
             mileage = baseState.mileage,
             savedLocationId = baseState.location?.id,
-            notes = baseState.notes
+            notes = baseState.notes,
+            carId = carId
         )
 
         if (id != null) {
@@ -691,11 +745,19 @@ class AddEventScreenViewModel @Inject constructor(
                 storeMaintenanceServiceTypeIfNotExist(serviceType)
         }
 
+        // Keep the car an edited event already belongs to instead of the one selected now.
+        val carId = if (id != null) {
+            carIdOfEditedEvent
+        } else {
+            selectedCarId()
+        }
+
         val baseColumns = BaseColumns(
             date = baseState.date,
             mileage = baseState.mileage,
             savedLocationId = baseState.location?.id,
-            notes = baseState.notes
+            notes = baseState.notes,
+            carId = carId
         )
 
         val event = MaintenanceEvent(

@@ -40,11 +40,20 @@ enum class FieldError {
 
     /** Price per volume unit must be greater than 0. */
     PRICE_PER_LITER_NOT_POSITIVE,
+
+    /**
+     * No car is selected, so the event would be stored without an owner.
+     *
+     * The only entry with no field to attach to: every list filters on the car id, so an event saved
+     * in this state exists in the database but is never shown again. Rendered as a banner above the
+     * fields instead of as a `supportingText`.
+     */
+    NO_CAR_SELECTED,
 }
 
 /**
- * Per field validation state of the form. A non null value means the field currently holds an
- * invalid value and the UI should render the corresponding message underneath it.
+ * Validation state of the form. A non null field value means the field currently holds an invalid
+ * value and the UI should render the corresponding message underneath it.
  */
 data class AddEventFormErrors(
     val mileage: FieldError? = null,
@@ -52,16 +61,20 @@ data class AddEventFormErrors(
     val amount: FieldError? = null,
     val cost: FieldError? = null,
     val pricePerLiter: FieldError? = null,
+    /**
+     * Problem with the form as a whole rather than with a single field, rendered as a banner above
+     * the fields because there is nothing to attach a `supportingText` to.
+     */
+    val form: FieldError? = null,
 ) {
     val hasAnyError: Boolean
-        get() = mileage != null ||
-                date != null ||
-                amount != null ||
-                cost != null ||
-                pricePerLiter != null
+        get() = form != null || errorCount > 0
 
     /**
      * Number of fields that currently report an error.
+     *
+     * [form] is deliberately left out: there is no field behind it, so counting it would make the
+     * "N fields need attention" summary claim a field that is not on screen.
      */
     val errorCount: Int
         get() = listOf(mileage, date, amount, cost, pricePerLiter).count { it != null }
@@ -90,4 +103,6 @@ fun FieldError.message(liquid: Liquid = Liquid.DEFAULT): String = when (this) {
 
     FieldError.PRICE_PER_LITER_NOT_POSITIVE ->
         stringResource(R.string.field_error_price_per_liquid_not_positive, liquid.singularName())
+
+    FieldError.NO_CAR_SELECTED -> stringResource(R.string.field_error_no_car_selected)
 }

@@ -7,6 +7,9 @@ import com.gasodoapp.gasodo.core.enums.units.Distance
 import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.enums.units.Liquid
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 /**
  * Repository for user preferences.
@@ -44,6 +47,11 @@ interface SettingsRepository {
     suspend fun setOverviewDefaultTimePeriod(period: DefaultTimePeriod)
 
     /**
+     * Stores the id of the car the app shows events for, or `null` to clear the selection.
+     */
+    suspend fun setSelectedCarId(id: UUID?)
+
+    /**
      * Stores the unit used for distances and mileage.
      */
     suspend fun setDistanceUnit(unit: Distance)
@@ -63,3 +71,10 @@ interface SettingsRepository {
      */
     suspend fun setFuelConsumption(unit: FuelConsumption)
 }
+
+/**
+ * [com.gasodoapp.gasodo.core.settings.AppSettings.selectedCarId] as a flow, re-emitting only when the
+ * resolved car actually changes.
+ */
+val SettingsRepository.selectedCarIdFlow: Flow<UUID?>
+    get() = settings.map { it.selectedCarId }.distinctUntilChanged()

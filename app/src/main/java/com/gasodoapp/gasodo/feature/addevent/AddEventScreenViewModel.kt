@@ -31,6 +31,7 @@ import com.gasodoapp.gasodo.core.enums.InspectionStatus
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
 import com.gasodoapp.gasodo.feature.navigation.ADD_EVENT_TYPE_ARG
 import com.gasodoapp.gasodo.feature.navigation.EDIT_EVENT_ID_ARG
@@ -507,30 +508,50 @@ class AddEventScreenViewModel @Inject constructor(
      * Empty fields are valid by design; only values that cannot be stored as entered are
      * reported. Purely computational apart from [validateBaseValues], which queries the
      * database for the date/mileage consistency rule.
+     *
+     * A new event also needs a car: every list filters on one, so an event saved without it would
+     * exist in the database but never be shown. That problem has no field to attach to, so it is
+     * reported on the form. It does not replace the field errors, so the user sees every problem
+     * at once instead of fixing them one submit at a time.
+     *
+     * An edited event keeps the car it already has ([carIdOfEditedEvent]), so editing does not
+     * require a selection.
      */
-    internal suspend fun validate(baseState: AddEventTypeFormState): AddEventFormErrors =
-        baseState.type.let { type ->
-            when (type) {
-                EventType.REFUEL -> validateRefuel()
-                EventType.MAINTENANCE -> validateMaintenance()
-                EventType.INSPECTION -> AddEventFormErrors()
-            }
-        }.let { errors ->
-            when {
-                // Mileage is optional, but something that does not fit in a Long
-                // would otherwise be silently dropped on save.
-                mileageField.text.isNotBlank() && baseState.mileage == null ->
-                    errors.copy(mileage = FieldError.MILEAGE_INVALID)
+    internal suspend fun validate(baseState: AddEventTypeFormState): AddEventFormErrors {
+        val carError =
+            if (id == null && selectedCarId() == null) FieldError.NO_CAR_SELECTED else null
 
-                !validateBaseValues(baseState) ->
-                    errors.copy(
-                        mileage = FieldError.DATE_MILEAGE_CONFLICT,
-                        date = FieldError.DATE_MILEAGE_CONFLICT
-                    )
-
-                else -> errors
-            }
+        val fieldErrors = when (baseState.type) {
+            EventType.REFUEL -> validateRefuel()
+            EventType.MAINTENANCE -> validateMaintenance()
+            EventType.INSPECTION -> AddEventFormErrors()
         }
+
+        val validated = when {
+            // Mileage is optional, but something that does not fit in a Long
+            // would otherwise be silently dropped on save.
+            mileageField.text.isNotBlank() && baseState.mileage == null ->
+                fieldErrors.copy(mileage = FieldError.MILEAGE_INVALID)
+
+            // The date/mileage lookups are scoped to a car and the save cannot succeed without
+            // one, so asking the database would only cost time.
+            carError == null && !validateBaseValues(baseState) ->
+                fieldErrors.copy(
+                    mileage = FieldError.DATE_MILEAGE_CONFLICT,
+                    date = FieldError.DATE_MILEAGE_CONFLICT
+                )
+
+            else -> fieldErrors
+        }
+
+        return validated.copy(form = carError)
+    }
+
+    /**
+     * Car a new event would be stored with, or `null` when the user has not picked one.
+     */
+    private suspend fun selectedCarId(): UUID? =
+        settingsRepository.selectedCarIdFlow.first()
 
     private fun validateRefuel(): AddEventFormErrors {
         val state = _refuelUiState.value
@@ -643,7 +664,7 @@ class AddEventScreenViewModel @Inject constructor(
         val carId = if (id != null) {
             carIdOfEditedEvent
         } else {
-            settingsRepository.settings.first().selectedCarId
+            selectedCarId()
         }
 
         val baseColumns = BaseColumns(
@@ -686,7 +707,7 @@ class AddEventScreenViewModel @Inject constructor(
         val carId = if (id != null) {
             carIdOfEditedEvent
         } else {
-            settingsRepository.settings.first().selectedCarId
+            selectedCarId()
         }
 
         val baseColumns = BaseColumns(
@@ -728,7 +749,7 @@ class AddEventScreenViewModel @Inject constructor(
         val carId = if (id != null) {
             carIdOfEditedEvent
         } else {
-            settingsRepository.settings.first().selectedCarId
+            selectedCarId()
         }
 
         val baseColumns = BaseColumns(

@@ -73,6 +73,21 @@ class AddEventScreenViewModelTest {
      */
     private lateinit var settingsFlow: MutableStateFlow<AppSettings>
 
+    /**
+     * Car the saving tests file their new events under.
+     */
+    private val testCarId = UUID.randomUUID()
+
+    /**
+     * Puts the app in the state it is in once the user has a car.
+     *
+     * New events are refused while no car is selected, so every test that expects a save to
+     * succeed has to select one first.
+     */
+    private fun givenSelectedCar(carId: UUID = testCarId) {
+        settingsFlow.value = AppSettings(selectedCarId = carId)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Before
     fun setup() {
@@ -171,6 +186,7 @@ class AddEventScreenViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `onSubmit with Refuel form, calculateCost true and all data correct`() = runTest {
+        givenSelectedCar()
         val higherEvent = DateMileage(LocalDate.now().plusDays(1), 1235)
         val lowerEvent = DateMileage(LocalDate.now().minusDays(1), 1233)
         val mileage = 1234L
@@ -185,8 +201,8 @@ class AddEventScreenViewModelTest {
         viewModel.onRefuelPaymentMethodChange(PaymentMethod.CARD)
         viewModel.notesField.setTextAndPlaceCursorAtEnd(notes)
 
-        coEvery { eventRepository.getDateWithHigherMileage(mileage, null) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(mileage, null) } returns lowerEvent
+        coEvery { eventRepository.getDateWithHigherMileage(mileage, testCarId) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(mileage, testCarId) } returns lowerEvent
         coEvery { refuelRepository.upsert(any()) } returns Unit
 
         viewModel.onSubmit()
@@ -662,6 +678,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with Inspection form stores inspection event`() = runTest {
         // Given
+        givenSelectedCar()
         val higherEvent = DateMileage(LocalDate.now().plusDays(1), 1235)
         val lowerEvent = DateMileage(LocalDate.now().minusDays(1), 1233)
         val mileage = 1234L
@@ -674,8 +691,8 @@ class AddEventScreenViewModelTest {
         viewModel.onStatusChange(InspectionStatus.PASS)
         viewModel.notesField.setTextAndPlaceCursorAtEnd(notes)
 
-        coEvery { eventRepository.getDateWithHigherMileage(mileage, null) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(mileage, null) } returns lowerEvent
+        coEvery { eventRepository.getDateWithHigherMileage(mileage, testCarId) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(mileage, testCarId) } returns lowerEvent
         coEvery { inspectionRepository.insertWithUsedParts(any(), any()) } returns Unit
 
         viewModel.onSubmit()
@@ -1165,26 +1182,203 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with Maintenance validation failure sets hasError`() = runTest {
         // Given - set form type to MAINTENANCE
+        givenSelectedCar()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
 
         // Mock a higher mileage event with earlier date to trigger validation failure
         val earlierDate = LocalDate.now().minusDays(1)
         val higherEvent = DateMileage(earlierDate, 1500L)
-        coEvery { eventRepository.getDateWithHigherMileage(1000L, null) } returns higherEvent
-        coEvery { eventRepository.getDateWithLowerMileage(1000L, null) } returns null
+        coEvery { eventRepository.getDateWithHigherMileage(1000L, testCarId) } returns higherEvent
+        coEvery { eventRepository.getDateWithLowerMileage(1000L, testCarId) } returns null
 
         viewModel.onSubmit()
 
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { eventRepository.getDateWithHigherMileage(1000L, null) }
+        coVerify(exactly = 1) { eventRepository.getDateWithHigherMileage(1000L, testCarId) }
 
         // Then - validation failed, so hasError is set and nothing is stored
         assertThat(viewModel.hasError.value).isTrue()
         coVerify(exactly = 0) { maintenanceRepository.insertWithUsedServices(any(), any()) }
         coVerify(exactly = 0) { maintenanceRepository.update(any(), any()) }
     }
+
+    // region Missing car selection
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car refuses to store a refuel event`() = runTest {
+        // Given - no car selected: an event saved now would be filed under no car and shown by
+        // none of the lists, which filter on the car id
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.REFUEL)
+        viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
+        coEvery { refuelRepository.upsert(any()) } returns Unit
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then - the save is refused and explained instead of silently dropping the event
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        assertThat(viewModel.hasError.value).isTrue()
+        assertThat(viewModel.dismissDialog.value).isFalse()
+        coVerify(exactly = 0) { refuelRepository.upsert(any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car refuses to store a maintenance event`() = runTest {
+        // Given
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.MAINTENANCE)
+        coEvery { maintenanceRepository.insertWithUsedServices(any(), any()) } returns Unit
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        coVerify(exactly = 0) { maintenanceRepository.insertWithUsedServices(any(), any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car refuses to store an inspection event`() = runTest {
+        // Given
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.INSPECTION)
+        viewModel.onStatusChange(InspectionStatus.PASS)
+        coEvery { inspectionRepository.insertWithUsedParts(any(), any()) } returns Unit
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        coVerify(exactly = 0) { inspectionRepository.insertWithUsedParts(any(), any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car skips the date and mileage lookups`() = runTest {
+        // Given - the form would otherwise ask the database about neighbouring events
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.MAINTENANCE)
+        viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then - the save cannot succeed, so the scoped lookups are not worth running
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        coVerify(exactly = 0) { eventRepository.getDateWithHigherMileage(any(), any()) }
+        coVerify(exactly = 0) { eventRepository.getDateWithLowerMileage(any(), any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `onSubmit without a selected car reports the field errors as well`() = runTest {
+        // Given - a missing car must not hide the problems of the fields themselves
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.REFUEL)
+        viewModel.amountTextField.setTextAndPlaceCursorAtEnd("0")
+        viewModel.costTextField.setTextAndPlaceCursorAtEnd("20.00")
+
+        // When
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+        assertThat(viewModel.formErrors.value.amount).isEqualTo(FieldError.AMOUNT_NOT_POSITIVE)
+        assertThat(viewModel.formErrors.value.errorCount).isEqualTo(1)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `the missing car error goes away once a car is selected`() = runTest {
+        // Given - a save refused for the missing selection
+        advanceUntilIdle()
+        viewModel.onFormTypeChange(EventType.MAINTENANCE)
+        coEvery { maintenanceRepository.insertWithUsedServices(any(), any()) } returns Unit
+        viewModel.onSubmit()
+        advanceUntilIdle()
+        assertThat(viewModel.formErrors.value.form).isEqualTo(FieldError.NO_CAR_SELECTED)
+
+        // When - the user picks a car and submits again
+        givenSelectedCar()
+        viewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then
+        assertThat(viewModel.formErrors.value).isEqualTo(AddEventFormErrors())
+        coVerify(exactly = 1) {
+            maintenanceRepository.insertWithUsedServices(
+                event = match { it.base.carId == testCarId },
+                services = any()
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `editing an event does not need a selected car`() = runTest {
+        // Given - the selection was cleared after the event was recorded; the event keeps its car
+        val existingId = UUID.randomUUID()
+        val originalCarId = UUID.randomUUID()
+        coEvery { savedStateHandle.get<String?>(EDIT_EVENT_ID_ARG) } returns existingId.toString()
+        coEvery { savedStateHandle.get<EventType>(ADD_EVENT_TYPE_ARG) } returns EventType.REFUEL
+        coEvery { refuelRepository.getById(existingId) } returns RefuelEvent(
+            id = existingId,
+            base = BaseColumns(date = LocalDate.now(), mileage = 1000, carId = originalCarId),
+            amountLiters = BigDecimal("10.00"),
+            pricePerLiter = null,
+            totalCost = null,
+            paymentMethod = null,
+            fullFillUp = false
+        )
+
+        val editViewModel = AddEventScreenViewModel(
+            refuelRepository,
+            inspectionRepository,
+            inspectablePartRepository,
+            maintenanceRepository,
+            eventRepository,
+            locationRepository,
+            maintenanceServiceTypeRepository,
+            settingsRepository,
+            savedStateHandle
+        )
+        advanceUntilIdle()
+
+        editViewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
+        editViewModel.onFormTypeChange(EventType.REFUEL)
+        coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(any(), any()) } returns null
+        coEvery { refuelRepository.upsert(any()) } returns Unit
+
+        // When
+        editViewModel.onSubmit()
+        advanceUntilIdle()
+
+        // Then - no car error, and the event stays with the car it already had
+        assertThat(editViewModel.formErrors.value.form).isNull()
+        coVerify(exactly = 1) {
+            refuelRepository.upsert(event = match { it.id == existingId })
+        }
+        coVerify(exactly = 1) {
+            refuelRepository.upsert(event = match { it.base.carId == originalCarId })
+        }
+    }
+
+    // endregion
 
     // region Car scoping
 
@@ -1582,6 +1776,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with completely empty form succeeds`() = runTest {
         // Given - nothing filled in at all; empty fields are allowed by design
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
         coEvery { eventRepository.getDateWithHigherMileage(any(), any()) } returns null
@@ -1602,6 +1797,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with unparsable amount reports invalid amount`() = runTest {
         // Given - the input transformation allows multiple separators through
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
@@ -1624,6 +1820,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with zero amount reports non positive amount`() = runTest {
         // Given - a 0 amount would make the derived price per liter divide by zero
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
@@ -1646,6 +1843,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with negative cost reports negative cost`() = runTest {
         // Given
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
@@ -1666,6 +1864,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with too many mileage digits reports invalid mileage`() = runTest {
         // Given - a value that does not fit in a Long
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.MAINTENANCE)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("99999999999999999999")
@@ -1685,6 +1884,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `onSubmit with empty Refuel form reports no errors`() = runTest {
         // Given - only the mileage is filled in, everything else is intentionally blank
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
@@ -1707,6 +1907,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `fixing an invalid value clears its error on the next submit`() = runTest {
         // Given - an invalid amount left an error behind
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")
@@ -1735,6 +1936,7 @@ class AddEventScreenViewModelTest {
     fun `onSubmit with conflicting mileage and date reports conflict on both fields`() = runTest {
         // Let the init coroutine settle first: it seeds the mileage field, exactly like it
         // does before the user can touch the form in the real app.
+        givenSelectedCar()
         advanceUntilIdle()
 
         // Given - a higher mileage event that happened in the past
@@ -1744,9 +1946,9 @@ class AddEventScreenViewModelTest {
         viewModel.onServiceTypeChange(MaintenanceServiceType(id = 1L, serviceName = "Oil"))
 
         val earlierDate = LocalDate.now().minusDays(1)
-        coEvery { eventRepository.getDateWithHigherMileage(1000L, null) } returns
+        coEvery { eventRepository.getDateWithHigherMileage(1000L, testCarId) } returns
                 DateMileage(earlierDate, 1500L)
-        coEvery { eventRepository.getDateWithLowerMileage(1000L, null) } returns null
+        coEvery { eventRepository.getDateWithLowerMileage(1000L, testCarId) } returns null
 
         viewModel.onSubmit()
         advanceUntilIdle()
@@ -1761,6 +1963,7 @@ class AddEventScreenViewModelTest {
     @Test
     fun `hasError is true while a field holds an invalid value`() = runTest {
         // Given
+        givenSelectedCar()
         advanceUntilIdle()
         viewModel.onFormTypeChange(EventType.REFUEL)
         viewModel.mileageField.setTextAndPlaceCursorAtEnd("1000")

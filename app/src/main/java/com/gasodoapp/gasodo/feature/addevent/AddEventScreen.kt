@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +45,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -198,7 +198,8 @@ fun AddEventScreen(
                     )
                 }
             }
-        }
+        },
+        applyBottomPadding = true
     ) { innerPadding ->
         FormContent(
             innerPadding,
@@ -230,15 +231,36 @@ private fun FormContent(
     formErrors: AddEventFormErrors,
     units: Units
 ) {
+    val scrollState = rememberScrollState()
+
+    // The form level error is rendered above the fields, which can be scrolled out of view by the
+    // time the user presses save at the bottom of a long form.
+    LaunchedEffect(formErrors.form) {
+        if (formErrors.form != null) scrollState.animateScrollTo(0)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(paddingValues)
             .padding(horizontal = 16.dp)
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        formErrors.form?.let { formError ->
+            FormErrorBanner(text = formError.message())
+        }
+
+        if (formErrors.errorCount > 0) {
+            FormErrorBanner(
+                text = pluralStringResource(
+                    R.plurals.add_event_fields_need_attention,
+                    formErrors.errorCount,
+                    formErrors.errorCount
+                ),
+            )
+        }
+
         BaseForm(
             state = baseState,
             mileageState = viewModel.mileageField,
@@ -288,29 +310,55 @@ private fun FormContent(
                 )
             }
         }
+    }
+}
 
+/**
+ * Shows a problem that belongs to the form as a whole instead of to one of its fields.
+ *
+ * The fields report their own problems through `supportingText`; an error such as the missing car
+ * selection has no field to sit under, so it is announced above them in the error colours of the
+ * theme.
+ *
+ * @param text the text to render
+ */
+@Composable
+private fun FormErrorBanner(
+    text: String,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(3.dp, alignment = Alignment.End),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (formErrors.hasAnyError) {
-                Icon(
-                    imageVector = error,
-                    contentDescription = stringResource(R.string.cd_form_has_errors),
-                    tint = MaterialTheme.colorScheme.error
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.add_event_fields_need_attention,
-                        formErrors.errorCount,
-                        formErrors.errorCount
-                    ),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(end = 2.dp)
-                )
-            }
+            Icon(
+                imageVector = error,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FormErrorBannerPreview() {
+    GasodoTheme {
+        // Padded like the form that hosts it, which is where the banner gets its insets from.
+        Column(modifier = Modifier.padding(16.dp)) {
+            FormErrorBanner(
+                text = FieldError.NO_CAR_SELECTED.message(),
+            )
         }
     }
 }

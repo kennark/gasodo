@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.overview
+package com.gasodoapp.gasodo.feature.mainscreen.overview
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test

@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.inspection
+package com.gasodoapp.gasodo.feature.mainscreen.inspection
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize

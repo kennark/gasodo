@@ -1,6 +1,6 @@
 @file:Suppress("UnusedFlow")
 
-package com.gasodoapp.gasodo.feature.overview
+package com.gasodoapp.gasodo.feature.mainscreen.overview
 
 import androidx.compose.material3.getDisplayedMonth
 import androidx.compose.material3.getSelectedEndDate

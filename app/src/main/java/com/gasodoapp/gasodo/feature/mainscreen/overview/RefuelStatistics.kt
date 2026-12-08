@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.overview
+package com.gasodoapp.gasodo.feature.mainscreen.overview
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -24,9 +24,9 @@ import java.math.BigDecimal
  * liquid unit (`mi/gal`). Both are computed from the same events, only the ratio is inverted, which
  * is why a single field can serve both.
  * @param fuelCost cost of the fuel burnt over a hundred distance units (for example `€/100 km`). It
- * deliberately ignores [com.gasodoapp.gasodo.core.settings.Units.fuelConsumption]: the label
+ * deliberately ignores [Units.fuelConsumption]: the label
  * rendered next to it
- * ([com.gasodoapp.gasodo.core.settings.Units.costPerDistanceLabel]) always reads as a cost per
+ * ([Units.costPerDistanceLabel]) always reads as a cost per
  * hundred distance units.
  * @param fuelConsumptionChart consumption of every interval between two full fill-ups, one point per
  * interval, ordered by ascending date. Empty when no interval can be measured.

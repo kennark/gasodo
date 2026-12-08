@@ -14,14 +14,14 @@ import com.gasodoapp.gasodo.R
 import com.gasodoapp.gasodo.core.enums.EventType
 import com.gasodoapp.gasodo.feature.about.AboutScreen
 import com.gasodoapp.gasodo.feature.addevent.AddEventScreen
-import com.gasodoapp.gasodo.feature.inspection.InspectionScreen
-import com.gasodoapp.gasodo.feature.maintenance.MaintenanceScreen
+import com.gasodoapp.gasodo.feature.mainscreen.inspection.InspectionScreen
+import com.gasodoapp.gasodo.feature.mainscreen.maintenance.MaintenanceScreen
+import com.gasodoapp.gasodo.feature.mainscreen.overview.OverviewScreen
+import com.gasodoapp.gasodo.feature.mainscreen.refuel.RefuelScreen
 import com.gasodoapp.gasodo.feature.manage.carselect.CarSelectScreen
 import com.gasodoapp.gasodo.feature.manage.inspectablepart.InspectablePartScreen
 import com.gasodoapp.gasodo.feature.manage.maintenanceservicetype.MaintenanceServiceTypeScreen
 import com.gasodoapp.gasodo.feature.manage.savedlocation.SavedLocationScreen
-import com.gasodoapp.gasodo.feature.overview.OverviewScreen
-import com.gasodoapp.gasodo.feature.refuel.RefuelScreen
 import com.gasodoapp.gasodo.feature.settings.SettingsScreen
 import java.util.UUID
 

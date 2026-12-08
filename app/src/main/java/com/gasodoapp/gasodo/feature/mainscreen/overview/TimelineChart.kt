@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.overview
+package com.gasodoapp.gasodo.feature.mainscreen.overview
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement

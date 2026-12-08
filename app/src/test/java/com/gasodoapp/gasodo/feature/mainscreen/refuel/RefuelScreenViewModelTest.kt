@@ -1,6 +1,6 @@
 @file:Suppress("UnusedFlow")
 
-package com.gasodoapp.gasodo.feature.refuel
+package com.gasodoapp.gasodo.feature.mainscreen.refuel
 
 import androidx.paging.PagingData
 import com.gasodoapp.gasodo.core.database.entity.RefuelEvent

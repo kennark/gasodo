@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.maintenance
+package com.gasodoapp.gasodo.feature.mainscreen.refuel
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -9,29 +9,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.Wallpapers
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,33 +49,37 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.gasodoapp.gasodo.R
-import com.gasodoapp.gasodo.core.database.entity.MaintenanceServiceType
+import com.gasodoapp.gasodo.core.database.BaseColumns
+import com.gasodoapp.gasodo.core.database.entity.RefuelEvent
 import com.gasodoapp.gasodo.core.database.entity.SavedLocation
-import com.gasodoapp.gasodo.core.database.junctions.MaintenanceEventWithServices
+import com.gasodoapp.gasodo.core.enums.PaymentMethod
 import com.gasodoapp.gasodo.core.settings.Units
 import com.gasodoapp.gasodo.core.utils.toDisplayString
 import com.gasodoapp.gasodo.feature.navigation.AppOverflowMenu
 import com.gasodoapp.gasodo.feature.navigation.Destinations
 import com.gasodoapp.gasodo.ui.components.DeleteDialog
 import com.gasodoapp.gasodo.ui.components.ExtraDataText
+import com.gasodoapp.gasodo.ui.components.LoadingPlaceholder
 import com.gasodoapp.gasodo.ui.components.MediumLabelText
 import com.gasodoapp.gasodo.ui.components.NoDataCard
 import com.gasodoapp.gasodo.ui.components.OverflowMenuItem
 import com.gasodoapp.gasodo.ui.components.TopBarScaffold
+import com.gasodoapp.gasodo.ui.icons.check_box
+import com.gasodoapp.gasodo.ui.icons.check_box_outline_blank
 import com.gasodoapp.gasodo.ui.icons.close
 import com.gasodoapp.gasodo.ui.icons.delete
 import com.gasodoapp.gasodo.ui.icons.edit
 import com.gasodoapp.gasodo.ui.icons.expand_circle_down
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
 
-
 @Composable
-fun MaintenanceScreen(
+fun RefuelScreen(
     onNavigateToManageDestination: (Destinations) -> Unit,
-    viewModel: MaintenanceScreenViewModel = hiltViewModel<MaintenanceScreenViewModel>(),
+    viewModel: RefuelScreenViewModel = hiltViewModel<RefuelScreenViewModel>(),
     onNavigateToEdit: (id: UUID) -> Unit
 ) {
     val pagedItems = viewModel.pagedItems.collectAsLazyPagingItems()
@@ -112,7 +109,7 @@ fun MaintenanceScreen(
                 selection.count
             )
         } else {
-            stringResource(R.string.maintenance_title)
+            stringResource(R.string.refuel_title)
         },
         navigationIcon = if (selection.active) {
             {
@@ -156,9 +153,9 @@ fun MaintenanceScreen(
         MainContent(
             Modifier.padding(paddingValues),
             pagedItems,
-            viewModel::onDeleteMaintenanceEvent,
+            viewModel::onDeleteEvent,
             onNavigateToEdit,
-            viewModel::getSavedLocation,
+            getSavedLocation = viewModel::getSavedLocation,
             units = units,
             selection = selection,
             onEventTap = viewModel::onEventTap,
@@ -182,14 +179,14 @@ fun MaintenanceScreen(
 }
 
 @Composable
-fun MainContent(
+private fun MainContent(
     modifier: Modifier = Modifier,
-    pagedItems: LazyPagingItems<MaintenanceEventWithServices>,
-    onDeleteMaintenanceEvent: (MaintenanceEventWithServices) -> Unit,
+    pagedItems: LazyPagingItems<RefuelEvent>,
+    onDeleteEvent: (RefuelEvent) -> Unit,
     onNavigateToEdit: (id: UUID) -> Unit,
     getSavedLocation: suspend (id: UUID) -> SavedLocation?,
     units: Units = Units(),
-    selection: MaintenanceSelection = MaintenanceSelection(),
+    selection: RefuelSelection = RefuelSelection(),
     onEventTap: (UUID) -> Unit = {},
     onEventLongPress: (UUID) -> Unit = {},
     expandedIds: Set<UUID> = emptySet(),
@@ -204,41 +201,45 @@ fun MainContent(
     ) {
         items(
             pagedItems.itemCount,
-            key = pagedItems.itemKey { it.event.id }
+            key = pagedItems.itemKey { it.id }
         ) { index ->
-            val event = pagedItems[index]
-            if (event != null) {
-                MaintenanceEventRow(
-                    eventWithServices = event,
-                    onDeleteMaintenanceEvent = onDeleteMaintenanceEvent,
+            val refuel = pagedItems[index]
+            if (refuel != null) {
+                RefuelEventRow(
+                    refuelEvent = refuel,
+                    onDeleteEvent = onDeleteEvent,
                     onNavigateToEdit = onNavigateToEdit,
                     getSavedLocation = getSavedLocation,
                     units = units,
-                    isSelected = event.event.id in selection.ids,
+                    isSelected = refuel.id in selection.ids,
                     selectionMode = selection.active,
-                    onClick = { onEventTap(event.event.id) },
-                    onLongClick = { onEventLongPress(event.event.id) },
-                    isExpanded = event.event.id in expandedIds,
-                    onToggleExpand = { onToggleExpanded(event.event.id) }
+                    onClick = { onEventTap(refuel.id) },
+                    onLongClick = { onEventLongPress(refuel.id) },
+                    isExpanded = refuel.id in expandedIds,
+                    onToggleExpand = { onToggleExpanded(refuel.id) }
                 )
+            } else {
+                // Show placeholder for empty slots while paging
+                LoadingPlaceholder()
             }
         }
-
         item {
             NoDataCard(
-                title = stringResource(R.string.maintenance_list_end_title),
-                subtitle = stringResource(R.string.maintenance_list_end_subtitle)
+                title = stringResource(R.string.refuel_list_end_title),
+                subtitle = stringResource(R.string.refuel_list_end_subtitle)
             )
         }
     }
 }
 
-
+/**
+ * Displays a single refuel event row/card.
+ */
 @Composable
-fun MaintenanceEventRow(
-    eventWithServices: MaintenanceEventWithServices,
+fun RefuelEventRow(
+    refuelEvent: RefuelEvent,
     modifier: Modifier = Modifier,
-    onDeleteMaintenanceEvent: (MaintenanceEventWithServices) -> Unit,
+    onDeleteEvent: (RefuelEvent) -> Unit,
     onNavigateToEdit: (id: UUID) -> Unit,
     getSavedLocation: suspend (id: UUID) -> SavedLocation?,
     units: Units = Units(),
@@ -289,7 +290,7 @@ fun MaintenanceEventRow(
                 Column(Modifier.weight(1f)) {
                     MediumLabelText(stringResource(R.string.common_date))
                     val dateString =
-                        eventWithServices.event.base.date
+                        refuelEvent.base.date
                             ?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
                             .orEmpty()
                     Text(
@@ -298,24 +299,36 @@ fun MaintenanceEventRow(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    if (eventWithServices.event.base.mileage != null) {
+                    if (refuelEvent.base.mileage != null) {
                         Text(
                             text = stringResource(
                                 R.string.common_value_with_unit,
-                                eventWithServices.event.base.mileage.toDisplayString(),
+                                refuelEvent.base.mileage.toDisplayString(),
                                 units.distanceLabel
                             ),
                             style = MaterialTheme.typography.bodyMedium
                         )
-                    } else {
-                        // Spacer for displaying same size cards
-                        Spacer(Modifier.height(MaterialTheme.typography.bodyMedium.lineHeight.value.dp))
                     }
                 }
+                Column(Modifier.weight(0.7f)) {
+                    MediumLabelText(stringResource(R.string.common_amount))
+                    val amount = refuelEvent.amountLiters ?: BigDecimal.ZERO
+                    Text(
+                        text = stringResource(
+                            R.string.common_value_with_unit,
+                            amount.toDisplayString(2),
+                            units.liquidLabel
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
                 Column(Modifier.weight(0.5f)) {
                     MediumLabelText(stringResource(R.string.common_cost))
 
-                    val total = eventWithServices.event.totalCost ?: BigDecimal.ZERO
+                    val total = refuelEvent.totalCost ?: BigDecimal.ZERO
                     Text(
                         text = stringResource(
                             R.string.common_value_with_unit,
@@ -327,32 +340,53 @@ fun MaintenanceEventRow(
                         ),
                         color = MaterialTheme.colorScheme.primary
                     )
+
+                    val price = refuelEvent.pricePerLiter ?: BigDecimal.ZERO
+                    Text(
+                        text = stringResource(
+                            R.string.common_value_with_unit,
+                            price.toDisplayString(3),
+                            units.pricePerLiquidLabel
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-
-                if (eventWithServices.services.isNotEmpty())
+                // Full Fill-Up with icon together at the back (right)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = pluralStringResource(
-                            R.plurals.maintenance_service_action_count,
-                            eventWithServices.services.size,
-                            eventWithServices.services.size
-                        ),
+                        text = stringResource(R.string.common_full_fill_up),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                else
-                    Spacer(Modifier)
-
+                    if (refuelEvent.fullFillUp) {
+                        Icon(
+                            imageVector = check_box,
+                            contentDescription = stringResource(R.string.cd_full_fill_up_yes)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = check_box_outline_blank,
+                            contentDescription = stringResource(R.string.cd_full_fill_up_no)
+                        )
+                    }
+                }
                 val rotation by animateFloatAsState(
                     targetValue = if (isExpanded) 180f else 0f,
                     animationSpec = tween(durationMillis = 250)
                 )
-                // Expand button for showing additional info
+                // Expand button for showing additional fuel consumption info
                 FilledTonalIconButton(
                     onClick = onToggleExpand,
                     modifier = Modifier.rotate(rotation)
@@ -366,25 +400,23 @@ fun MaintenanceEventRow(
                     )
                 }
             }
+
             if (isExpanded) {
-                // Only the extra data that is actually set is rendered, so an event without
-                // services, a payment method, a location or notes shows just the action buttons.
-                val hasServices = eventWithServices.services.isNotEmpty()
-                val hasPayment = eventWithServices.event.paymentMethod != null
-                val hasLocation = eventWithServices.event.base.savedLocationId != null
-                val hasNotes = eventWithServices.event.base.notes.isNotBlank()
-                val hasExtraData = hasServices || hasPayment || hasLocation || hasNotes
+                // Only the extra data that is actually set is rendered, so an event without a
+                // payment method, location or notes shows just the action buttons.
+                val hasPayment = refuelEvent.paymentMethod != null
+                val hasLocation = refuelEvent.base.savedLocationId != null
+                val hasNotes = refuelEvent.base.notes.isNotBlank()
+                val hasExtraData = hasPayment || hasLocation || hasNotes
 
                 // Resolved here rather than per row so the query only runs for open cards. The
                 // visibility above is keyed off the id, so the layout does not shift once the
                 // name arrives.
-                var location: SavedLocation? by remember(
-                    eventWithServices.event.base.savedLocationId
-                ) {
+                var location: SavedLocation? by remember(refuelEvent.base.savedLocationId) {
                     mutableStateOf(null)
                 }
-                LaunchedEffect(eventWithServices.event.base.savedLocationId) {
-                    location = eventWithServices.event.base.savedLocationId?.let {
+                LaunchedEffect(refuelEvent.base.savedLocationId) {
+                    location = refuelEvent.base.savedLocationId?.let {
                         getSavedLocation(it)
                     }
                 }
@@ -400,47 +432,12 @@ fun MaintenanceEventRow(
                             color = MaterialTheme.colorScheme.primary
                         )
 
-                        if (hasServices) {
-                            Column(
-                                Modifier.fillMaxWidth()
-                            ) {
-                                MediumLabelText(stringResource(R.string.maintenance_done_work))
-
-                                if (eventWithServices.services.size > 3) {
-                                    for (serviceType in eventWithServices.services.subList(0, 3)) {
-                                        ExtraDataText(serviceType.serviceName)
-                                    }
-
-                                    var showDoneWorkDialog by remember { mutableStateOf(false) }
-
-                                    TextButton(onClick = { showDoneWorkDialog = true }) {
-                                        Text(
-                                            pluralStringResource(
-                                                R.plurals.maintenance_show_all_actions,
-                                                eventWithServices.services.size,
-                                                eventWithServices.services.size
-                                            )
-                                        )
-                                    }
-                                    if (showDoneWorkDialog)
-                                        DoneTasksBottomSheet(
-                                            doneWork = eventWithServices.services,
-                                            onDismissRequest = { showDoneWorkDialog = false }
-                                        )
-                                } else {
-                                    for (serviceType in eventWithServices.services) {
-                                        ExtraDataText(serviceType.serviceName)
-                                    }
-                                }
-                            }
-                        }
-
                         if (hasPayment) {
                             Column(
                                 Modifier.fillMaxWidth()
                             ) {
                                 MediumLabelText(stringResource(R.string.common_payment))
-                                ExtraDataText(eventWithServices.event.paymentMethod.label())
+                                ExtraDataText(refuelEvent.paymentMethod.label())
                             }
                         }
 
@@ -458,7 +455,7 @@ fun MaintenanceEventRow(
                                 Modifier.fillMaxWidth()
                             ) {
                                 MediumLabelText(stringResource(R.string.common_notes))
-                                ExtraDataText(eventWithServices.event.base.notes)
+                                ExtraDataText(refuelEvent.base.notes)
                             }
                         }
                     }
@@ -484,7 +481,7 @@ fun MaintenanceEventRow(
                             }
                         }
                         FilledIconButton(onClick = {
-                            onNavigateToEdit(eventWithServices.event.id)
+                            onNavigateToEdit(refuelEvent.id)
                         }) {
                             Icon(
                                 imageVector = edit,
@@ -495,11 +492,11 @@ fun MaintenanceEventRow(
 
                     if (showDeleteDialog)
                         DeleteDialog(
-                            onDismissRequest = {
+                            {
                                 showDeleteDialog = false
                             },
                             onConfirmRequest = {
-                                onDeleteMaintenanceEvent(eventWithServices)
+                                onDeleteEvent(refuelEvent)
                             })
                 }
             }
@@ -507,44 +504,76 @@ fun MaintenanceEventRow(
     }
 }
 
-
-
-@OptIn(ExperimentalMaterial3Api::class)
+@Preview(wallpaper = Wallpapers.NONE)
 @Composable
-fun DoneTasksBottomSheet(
-    doneWork: List<MaintenanceServiceType>,
-    onDismissRequest: () -> Unit
-) {
-    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState
-    ) {
-        Text(
-            text = pluralStringResource(
-                R.plurals.maintenance_done_services_title,
-                doneWork.size,
-                doneWork.size
+fun RefuelCardPreview() {
+    RefuelEventRow(
+        refuelEvent = RefuelEvent(
+            base = BaseColumns(
+                date = LocalDate.of(2024, 1, 15),
+                mileage = 123543,
             ),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-        )
+            amountLiters = BigDecimal.TEN,
+            pricePerLiter = BigDecimal("1.599"),
+            totalCost = BigDecimal("12.22"),
+            paymentMethod = PaymentMethod.CARD,
+            fullFillUp = true
+        ),
+        onDeleteEvent = {},
+        onNavigateToEdit = {},
+        getSavedLocation = { return@RefuelEventRow SavedLocation(name = "name") }
+    )
+}
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(doneWork) { service ->
+/**
+ * Shows the card with its extra details revealed, so the expanded layout can be inspected.
+ */
+@Preview(wallpaper = Wallpapers.NONE)
+@Composable
+fun RefuelCardExpandedPreview() {
+    RefuelEventRow(
+        refuelEvent = RefuelEvent(
+            base = BaseColumns(
+                date = LocalDate.of(2024, 1, 15),
+                mileage = 123543,
+                savedLocationId = UUID.randomUUID(),
+                notes = "Filled up before the long drive."
+            ),
+            amountLiters = BigDecimal.TEN,
+            pricePerLiter = BigDecimal("1.599"),
+            totalCost = BigDecimal("12.22"),
+            paymentMethod = PaymentMethod.CARD,
+            fullFillUp = true
+        ),
+        onDeleteEvent = {},
+        onNavigateToEdit = {},
+        getSavedLocation = { return@RefuelEventRow SavedLocation(name = "name") },
+        isExpanded = true
+    )
+}
 
-                Text(
-                    service.serviceName,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-    }
+/**
+ * Shows the expanded card when no payment method, location or notes are set: the extra details
+ * block disappears and only the action buttons remain.
+ */
+@Preview(wallpaper = Wallpapers.NONE)
+@Composable
+fun RefuelCardExpandedNoExtraDataPreview() {
+    RefuelEventRow(
+        refuelEvent = RefuelEvent(
+            base = BaseColumns(
+                date = LocalDate.of(2024, 1, 15),
+                mileage = 123543,
+            ),
+            amountLiters = BigDecimal.TEN,
+            pricePerLiter = BigDecimal("1.599"),
+            totalCost = BigDecimal("12.22"),
+            paymentMethod = null,
+            fullFillUp = true
+        ),
+        onDeleteEvent = {},
+        onNavigateToEdit = {},
+        getSavedLocation = { return@RefuelEventRow SavedLocation(name = "name") },
+        isExpanded = true
+    )
 }

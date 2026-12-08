@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.inspection
+package com.gasodoapp.gasodo.feature.mainscreen.inspection
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

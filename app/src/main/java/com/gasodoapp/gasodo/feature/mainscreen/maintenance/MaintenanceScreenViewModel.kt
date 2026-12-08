@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.maintenance
+package com.gasodoapp.gasodo.feature.mainscreen.maintenance
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

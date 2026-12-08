@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.refuel
+package com.gasodoapp.gasodo.feature.mainscreen.refuel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

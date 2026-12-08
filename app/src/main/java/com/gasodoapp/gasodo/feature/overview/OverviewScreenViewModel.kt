@@ -19,8 +19,12 @@ import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +62,24 @@ class OverviewScreenViewModel @Inject constructor(
             )
 
     /**
+     * Car the statistics are scoped to, re-emitting only when the resolved car actually changes.
+     *
+     * The id is never read from here for a query: it arrives as a parameter of every load, so the
+     * three repositories of one load always read the same car even if the selection moves again
+     * while the load is running.
+     */
+    private val selectedCar: Flow<UUID?> = settingsRepository.selectedCarIdFlow
+
+    /**
+     * The load currently collecting the repository flows, or `null` before the first one.
+     *
+     * A load collects a Room flow forever, so switching cars must replace the running one instead of
+     * stacking a second collector on top of it: two live collectors would race to overwrite the
+     * statistics with each other's car, and nothing would guarantee the new one lands last.
+     */
+    private var loadJob: Job? = null
+
+    /**
      * Refuels of the selected period.
      *
      * Kept only so the derived figures can be recomputed when the fuel consumption unit changes: the
@@ -69,26 +91,22 @@ class OverviewScreenViewModel @Inject constructor(
     /**
      * Everything the refuel card shows for the selected period.
      */
-    private val _refuelStatistics = MutableStateFlow(RefuelStatistics())
+    private val _refuelStatistics = MutableStateFlow(RefuelStatistics(isLoading = true))
     val refuelStatistics: StateFlow<RefuelStatistics> = _refuelStatistics.asStateFlow()
 
     /**
      * Everything the maintenance card shows for the selected period.
      */
-    private val _maintenanceStatistics = MutableStateFlow(MaintenanceStatistics())
+    private val _maintenanceStatistics = MutableStateFlow(MaintenanceStatistics(isLoading = true))
     val maintenanceStatistics: StateFlow<MaintenanceStatistics> =
         _maintenanceStatistics.asStateFlow()
 
     /**
      * Everything the inspection card shows for the selected period.
      */
-    private val _inspectionStatistics = MutableStateFlow(InspectionStatistics())
+    private val _inspectionStatistics = MutableStateFlow(InspectionStatistics(isLoading = true))
     val inspectionStatistics: StateFlow<InspectionStatistics> =
         _inspectionStatistics.asStateFlow()
-
-    // Loading state
-    private val _isLoading = MutableStateFlow(true)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     /**
      * Range of the statistics currently on screen.
@@ -103,52 +121,45 @@ class OverviewScreenViewModel @Inject constructor(
     )
 
     init {
-        applyDefaultTimePeriod()
+        observeDefaultPeriodAndSelectedCar()
         recalculateOnFuelConsumptionChange()
     }
 
     /**
-     * Selects the stored default period and loads the data it covers.
+     * Applies the stored default period, then keeps the screen in sync with the selected car.
+     *
+     * The two steps share one coroutine on purpose. Loading has a single entry point — the emissions
+     * of [selectedCar] — and collecting it only once the range is in place makes the startup load
+     * happen exactly once, whatever order the two preferences happen to resolve in. Started apart,
+     * the range and the car race each other into either a duplicated load or none at all.
+     */
+    private fun observeDefaultPeriodAndSelectedCar() {
+        viewModelScope.launch {
+            applyDefaultTimePeriod()
+
+            selectedCarOrNull().collect { carId -> loadDataForSelectedRange(carId) }
+        }
+    }
+
+    /**
+     * Moves the picker to the range the stored default period covers today.
      *
      * Only the first emission is read: the picker belongs to this screen instance, so a change made
      * in the settings later on applies to the next visit rather than yanking the range from under a
      * user who is already looking at their statistics.
      */
-    private fun applyDefaultTimePeriod() {
-        viewModelScope.launch {
-            val period = settingsRepository.settings
-                .catch { _ -> emit(AppSettings()) }
-                .map { it.overviewDefaultTimePeriod }
-                .first()
-
-            selectTimePeriod(period)
-        }
-    }
-
-    /**
-     * Id of the car the statistics are scoped to, or `null` to cover every car.
-     *
-     * Unreadable preferences fall back to the defaults, like [applyDefaultTimePeriod] does: a
-     * corrupt settings file must not leave the screen stuck on its loading state. In single car
-     * mode this always resolves to `null`, which reads the events of every car.
-     */
-    private suspend fun currentCarId(): UUID? =
-        settingsRepository.settings
+    private suspend fun applyDefaultTimePeriod() {
+        val period: DefaultTimePeriod = settingsRepository.settings
             .catch { _ -> emit(AppSettings()) }
+            .map { it.overviewDefaultTimePeriod }
             .first()
-            .selectedCarId
 
-    /**
-     * Moves the picker to the range [period] covers today and loads the data for it.
-     */
-    private fun selectTimePeriod(period: DefaultTimePeriod) {
         val range = period.dateRange()
         dateRangePickerState.setSelection(range.start, range.endInclusive)
-        loadDataForSelectedRange()
     }
 
     fun onDateSelected() {
-        loadDataForSelectedRange()
+        reloadSelectedRange()
     }
 
     /**
@@ -162,7 +173,7 @@ class OverviewScreenViewModel @Inject constructor(
     fun onEndDateSetToToday() {
         val start = dateRangePickerState.getSelectedStartDate() ?: return
         dateRangePickerState.setSelection(start, maxOf(LocalDate.now(), start))
-        loadDataForSelectedRange()
+        reloadSelectedRange()
     }
 
     /**
@@ -177,9 +188,29 @@ class OverviewScreenViewModel @Inject constructor(
                 .drop(1)
                 .map { it.fuelConsumption }
                 .distinctUntilChanged()
-                .collect { recalculateRefuelFigures(_refuelData.value) }
+                .collect { calculateRefuelFigures(_refuelData.value) }
         }
     }
+
+    /**
+     * Reloads the range currently selected in the picker for the car the app shows right now.
+     *
+     * Used by the screen's own range edits, which happen long after the car flow has emitted and so
+     * cannot ride on it.
+     */
+    private fun reloadSelectedRange() {
+        viewModelScope.launch {
+            loadDataForSelectedRange(selectedCarOrNull().first())
+        }
+    }
+
+    /**
+     * [selectedCar] with unreadable preferences replaced by "no car selected".
+     *
+     * Guarded like [applyDefaultTimePeriod] is: a corrupt settings file must not crash the screen.
+     */
+    private fun selectedCarOrNull(): Flow<UUID?> =
+        selectedCar.catch { _ -> emit(null) }
 
     /**
      * Loads all three event types for the range currently selected in the date picker.
@@ -187,38 +218,34 @@ class OverviewScreenViewModel @Inject constructor(
      * The picker works in epoch milliseconds, so the conversion to [LocalDate] happens here, at the
      * boundary, and everything downstream works with days.
      */
-    private fun loadDataForSelectedRange() {
-        val start = dateRangePickerState.getSelectedStartDate()
-        val end = dateRangePickerState.getSelectedEndDate()
+    private fun loadDataForSelectedRange(carId: UUID?) {
+        val start = dateRangePickerState.getSelectedStartDate() ?: return
+        val end = dateRangePickerState.getSelectedEndDate() ?: return
 
-        loadRefuelData(start, end)
-        loadMaintenanceData(start, end)
-        loadInspectionData(start, end)
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            resetStatistics()
+            coroutineScope {
+                launch { collectRefuels(start, end, carId) }
+                launch { collectMaintenance(start, end, carId) }
+                launch { collectInspections(start, end, carId) }
+            }
+        }
     }
 
     /**
-     * Loads the refuels of the selected period.
-     *
-     * The events are scoped to the car the app currently shows; single car mode reads every event,
-     * including the ones recorded before cars existed.
+     * Collects the refuels of [start]..[end] for [carId] until the flow or the load goes away.
      */
-    internal fun loadRefuelData(start: LocalDate?, end: LocalDate?) {
-        viewModelScope.launch {
-            if (start != null && end != null) {
-                _isLoading.value = true
-                val carId = currentCarId()
-                refuelRepository.getAllWithinTime(start, end, carId)
-                    .catch { _ ->
-                        _refuelData.value = emptyList()
-                        recalculateRefuelFigures(emptyList())
-                    }
-                    .collect { data ->
-                        _refuelData.value = data
-                        recalculateRefuelFigures(data)
-                        _isLoading.value = false
-                    }
+    private suspend fun collectRefuels(start: LocalDate, end: LocalDate, carId: UUID?) {
+        refuelRepository.getAllWithinTime(start, end, carId)
+            .catch { _ ->
+                _refuelData.value = emptyList()
+                calculateRefuelFigures(emptyList())
             }
-        }
+            .collect { data ->
+                _refuelData.value = data
+                calculateRefuelFigures(data)
+            }
     }
 
     /**
@@ -228,11 +255,15 @@ class OverviewScreenViewModel @Inject constructor(
      * also depend on [Units.fuelConsumption], so they are always refreshed together to keep a chart
      * from drifting out of sync with the figure rendered next to its button.
      */
-    private fun recalculateRefuelFigures(data: List<RefuelEvent>) {
+    private fun calculateRefuelFigures(data: List<RefuelEvent>) {
         calculateRefuelStatistics(data)
         calculateDetailedFuelConsumptionChart(data)
         calculateDetailedFuelCostChart(data)
         calculateDetailedFuelPriceChart(data)
+
+        _refuelStatistics.update {
+            it.copy(isLoading = false)
+        }
     }
 
     internal fun calculateRefuelStatistics(data: List<RefuelEvent>) {
@@ -442,34 +473,25 @@ class OverviewScreenViewModel @Inject constructor(
             .divide(volume, BigDecimalUtils.CONTEXT)
     }.setScale(2, BigDecimalUtils.ROUNDING_MODE)
 
-
     /**
-     * Loads the maintenance events of the selected period.
-     *
-     * The events are scoped to the car the app currently shows; single car mode reads every event,
-     * including the ones recorded before cars existed.
+     * Collects the maintenance events of [start]..[end] for [carId] until the flow or the load goes
+     * away.
      */
-    internal fun loadMaintenanceData(start: LocalDate?, end: LocalDate?) {
-        viewModelScope.launch {
-            if (start != null && end != null) {
-                _isLoading.value = true
-                val carId = currentCarId()
-                maintenanceRepository.getAllWithinTime(start, end, carId)
-                    .catch { _ ->
-                        calculateMaintenanceStatistics(emptyList())
-                    }
-                    .collect { data ->
-                        calculateMaintenanceStatistics(data)
-                        _isLoading.value = false
-                    }
+    private suspend fun collectMaintenance(start: LocalDate, end: LocalDate, carId: UUID?) {
+        maintenanceRepository.getAllWithinTime(start, end, carId)
+            .catch { _ ->
+                calculateMaintenanceStatistics(emptyList())
             }
-        }
+            .collect { data ->
+                calculateMaintenanceStatistics(data)
+            }
     }
 
     internal fun calculateMaintenanceStatistics(data: List<MaintenanceEventWithServices>) {
         val actions = data.flatMap { event -> event.services }
 
         _maintenanceStatistics.value = MaintenanceStatistics(
+            isLoading = false,
             eventCount = data.size,
             totalCost = data.sumOf { event -> event.event.totalCost ?: BigDecimal.ZERO },
             actionCount = actions.size,
@@ -482,33 +504,25 @@ class OverviewScreenViewModel @Inject constructor(
     }
 
     /**
-     * Loads the inspections of the selected period.
-     *
-     * The events are scoped to the car the app currently shows; single car mode reads every event,
-     * including the ones recorded before cars existed.
+     * Collects the inspections of [start]..[end] for [carId] until the flow or the load goes away.
      */
-    internal fun loadInspectionData(start: LocalDate?, end: LocalDate?) {
-        viewModelScope.launch {
-            if (start != null && end != null) {
-                _isLoading.value = true
-                val carId = currentCarId()
-                inspectionRepository.getAllWithinTime(start, end, carId)
-                    .catch { _ ->
-                        calculateInspectionStatistics(emptyList())
-                    }
-                    .collect { data ->
-                        calculateInspectionStatistics(data)
-                        _isLoading.value = false
-                    }
+    private suspend fun collectInspections(start: LocalDate, end: LocalDate, carId: UUID?) {
+        inspectionRepository.getAllWithinTime(start, end, carId)
+            .catch { _ ->
+                calculateInspectionStatistics(emptyList())
             }
-        }
+            .collect { data ->
+                calculateInspectionStatistics(data)
+            }
     }
 
     internal fun calculateInspectionStatistics(data: List<InspectionEventWithParts>) {
         val totalCount = data.size
 
         if (totalCount == 0) {
-            _inspectionStatistics.value = InspectionStatistics()
+            _inspectionStatistics.value = InspectionStatistics(
+                isLoading = false
+            )
             return
         }
 
@@ -518,6 +532,7 @@ class OverviewScreenViewModel @Inject constructor(
             data.count { it.event.status == InspectionStatus.CONDITIONAL_PASS }
 
         _inspectionStatistics.value = InspectionStatistics(
+            isLoading = false,
             totalCount = totalCount,
             passCount = passCount,
             failCount = failCount,
@@ -725,5 +740,11 @@ class OverviewScreenViewModel @Inject constructor(
         return interval
             .drop(1)
             .sumOf { event -> event.amountLiters!! }
+    }
+
+    private fun resetStatistics() {
+        _refuelStatistics.value = RefuelStatistics(isLoading = true)
+        _maintenanceStatistics.value = MaintenanceStatistics(isLoading = true)
+        _inspectionStatistics.value = InspectionStatistics(isLoading = true)
     }
 }

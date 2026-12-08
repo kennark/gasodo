@@ -12,6 +12,7 @@ import java.math.BigDecimal
  * A default instance describes a period without refuels, so the card can be rendered from the state
  * object alone instead of the screen holding the events.
  *
+ * @param isLoading whether the card is still waiting for its first figures.
  * @param eventCount number of refuels in the period, used to decide whether the card is shown.
  * @param totalCost sum of every refuel of the period.
  * @param totalLiters volume refuelled over the period.
@@ -31,6 +32,7 @@ import java.math.BigDecimal
  * interval, ordered by ascending date. Empty when no interval can be measured.
  */
 data class RefuelStatistics(
+    val isLoading: Boolean = false,
     val eventCount: Int = 0,
     val totalCost: BigDecimal = BigDecimal.ZERO,
     val totalLiters: BigDecimal = BigDecimal.ZERO,

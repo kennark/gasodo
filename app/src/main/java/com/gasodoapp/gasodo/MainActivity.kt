@@ -9,7 +9,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.gasodoapp.gasodo.feature.navigation.NavigationBarFrame
+import com.gasodoapp.gasodo.feature.navigation.AppNavHost
 import com.gasodoapp.gasodo.ui.theme.GasodoTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = darkTheme,
                 useDynamicTheme = useDynamicTheme
             ) {
-                NavigationBarFrame()
+                AppNavHost()
             }
         }
     }

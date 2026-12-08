@@ -1,0 +1,67 @@
+package com.gasodoapp.gasodo.feature.mainscreen.navigation
+
+import androidx.annotation.StringRes
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.gasodoapp.gasodo.R
+import com.gasodoapp.gasodo.core.enums.EventType
+import com.gasodoapp.gasodo.ui.icons.build
+import com.gasodoapp.gasodo.ui.icons.content_paste_search
+import com.gasodoapp.gasodo.ui.icons.local_gas_station
+import com.gasodoapp.gasodo.ui.icons.overview
+import java.util.UUID
+
+enum class DialogDestinations(val route: String) {
+    ADD("mainscreen/add"),
+    EDIT("mainscreen/edit")
+}
+
+enum class MainScreenDestinations(
+    val route: String,
+    @param:StringRes val labelRes: Int,
+    val icon: ImageVector
+) {
+    OVERVIEW(
+        "mainscreen/overview",
+        R.string.nav_overview,
+        overview
+    ),
+    REFUELS(
+        "mainscreen/refuels",
+        R.string.nav_refuels,
+        local_gas_station
+    ),
+    MAINTENANCE(
+        "mainscreen/maintenance",
+        R.string.nav_maintenance,
+        build
+    ),
+    INSPECTION(
+        "mainscreen/inspection",
+        R.string.nav_inspection,
+        content_paste_search
+    );
+
+    companion object {
+        /**
+         * Resolves a navigation route back to its [MainScreenDestinations] entry.
+         *
+         * Returns `null` for routes that don't belong to this enum (for example dialog
+         * routes or a not-yet-initialized back stack).
+         */
+        fun getFromRoute(route: String?): MainScreenDestinations? =
+            entries.firstOrNull { it.route == route }
+    }
+}
+
+const val ADD_EVENT_TYPE_ARG = "type"
+const val EDIT_EVENT_ID_ARG = "id"
+
+// route pattern used in NavHost registration
+val addEventRoutePattern = "${DialogDestinations.ADD.route}/{$ADD_EVENT_TYPE_ARG}"
+val editEventRoutePattern =
+    "${DialogDestinations.EDIT.route}/{$ADD_EVENT_TYPE_ARG}/{$EDIT_EVENT_ID_ARG}"
+
+// helper to build a concrete navigable route
+fun addEventRoute(type: EventType) = "${DialogDestinations.ADD.route}/${type.name}"
+fun editEventRoute(type: EventType, id: UUID) =
+    "${DialogDestinations.EDIT.route}/${type.name}/${id}"

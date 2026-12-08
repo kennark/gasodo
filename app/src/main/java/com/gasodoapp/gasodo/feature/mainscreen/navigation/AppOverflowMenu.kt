@@ -1,8 +1,9 @@
-package com.gasodoapp.gasodo.feature.navigation
+package com.gasodoapp.gasodo.feature.mainscreen.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.gasodoapp.gasodo.feature.navigation.Destinations
 import com.gasodoapp.gasodo.ui.components.OverflowMenu
 import com.gasodoapp.gasodo.ui.components.OverflowMenuItem
 

@@ -33,8 +33,8 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
 import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
-import com.gasodoapp.gasodo.feature.navigation.ADD_EVENT_TYPE_ARG
-import com.gasodoapp.gasodo.feature.navigation.EDIT_EVENT_ID_ARG
+import com.gasodoapp.gasodo.feature.mainscreen.navigation.ADD_EVENT_TYPE_ARG
+import com.gasodoapp.gasodo.feature.mainscreen.navigation.EDIT_EVENT_ID_ARG
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted

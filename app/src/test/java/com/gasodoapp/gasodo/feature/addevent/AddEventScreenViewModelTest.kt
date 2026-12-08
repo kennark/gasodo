@@ -27,8 +27,8 @@ import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
-import com.gasodoapp.gasodo.feature.navigation.ADD_EVENT_TYPE_ARG
-import com.gasodoapp.gasodo.feature.navigation.EDIT_EVENT_ID_ARG
+import com.gasodoapp.gasodo.feature.mainscreen.navigation.ADD_EVENT_TYPE_ARG
+import com.gasodoapp.gasodo.feature.mainscreen.navigation.EDIT_EVENT_ID_ARG
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify

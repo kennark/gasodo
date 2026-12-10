@@ -49,7 +49,7 @@ interface InspectionEventDao {
     suspend fun deleteByIds(ids: Collection<UUID>)
 
     @Transaction
-    @Query("SELECT * FROM inspection_events WHERE car_id = :carId ORDER BY date DESC")
+    @Query("SELECT * FROM inspection_events WHERE car_id = :carId ORDER BY date DESC, mileage DESC")
     fun getAllWithPartsOrderByDate(carId: UUID?): PagingSource<Int, InspectionEventWithParts>
 
     @Transaction

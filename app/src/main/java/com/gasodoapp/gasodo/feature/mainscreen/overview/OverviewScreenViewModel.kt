@@ -21,6 +21,7 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
 import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
 import com.gasodoapp.gasodo.core.utils.BigDecimalUtils
+import com.gasodoapp.gasodo.core.utils.FuelConsumptionCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -425,7 +426,11 @@ class OverviewScreenViewModel @Inject constructor(
             .subList(1, eventsBetweenFullFills.size)
             .sumOf { event -> event.amountLiters!! }
 
-        return fuelConsumption.convertConsumption(fullFillAmount, BigDecimal(fullFillMileage))
+        return FuelConsumptionCalculator.convert(
+            fuelConsumption,
+            fullFillAmount,
+            BigDecimal(fullFillMileage)
+        )
     }
 
     /**
@@ -452,26 +457,6 @@ class OverviewScreenViewModel @Inject constructor(
             .multiply(BigDecimal(100))
             .setScale(2, BigDecimalUtils.ROUNDING_MODE)
     }
-
-    /**
-     * Turns a volume and a distance into a consumption figure for [this] unit.
-     *
-     * [volume] and [distance] must describe the same stretch of road, so the two branches only
-     * differ by the ratio they build from them.
-     */
-    private fun FuelConsumption.convertConsumption(
-        volume: BigDecimal,
-        distance: BigDecimal,
-    ): BigDecimal = when (this) {
-        // Liquid burnt per hundred distance units: volume / distance * 100.
-        FuelConsumption.LIQUID_PER_100_DISTANCE -> volume
-            .divide(distance, BigDecimalUtils.CONTEXT)
-            .multiply(BigDecimal(100))
-
-        // Distance covered per liquid unit, the inverse ratio: distance / volume.
-        FuelConsumption.DISTANCE_PER_LIQUID -> distance
-            .divide(volume, BigDecimalUtils.CONTEXT)
-    }.setScale(2, BigDecimalUtils.ROUNDING_MODE)
 
     /**
      * Collects the maintenance events of [start]..[end] for [carId] until the flow or the load goes
@@ -580,8 +565,11 @@ class OverviewScreenViewModel @Inject constructor(
 
         val volume = refuelledVolume(interval) ?: return null
 
-        val value = units.value.fuelConsumption
-            .convertConsumption(volume, BigDecimal(distance))
+        val value = FuelConsumptionCalculator.convert(
+            units.value.fuelConsumption,
+            volume,
+            BigDecimal(distance)
+        )
 
         return TimelineDataPoint(time = date, value = value)
     }

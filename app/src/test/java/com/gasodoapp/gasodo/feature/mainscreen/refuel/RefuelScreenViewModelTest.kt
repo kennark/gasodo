@@ -3,9 +3,11 @@
 package com.gasodoapp.gasodo.feature.mainscreen.refuel
 
 import androidx.paging.PagingData
+import com.gasodoapp.gasodo.core.database.BaseColumns
 import com.gasodoapp.gasodo.core.database.entity.RefuelEvent
 import com.gasodoapp.gasodo.core.database.repository.RefuelRepository
 import com.gasodoapp.gasodo.core.database.repository.SavedLocationRepository
+import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
@@ -19,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -28,6 +31,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -41,6 +46,7 @@ class RefuelScreenViewModelTest {
     private lateinit var locationRepository: SavedLocationRepository
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var settingsFlow: MutableStateFlow<AppSettings>
+    private lateinit var unitsFlow: MutableStateFlow<Units>
     private lateinit var viewModel: RefuelScreenViewModel
 
     @Before
@@ -51,10 +57,14 @@ class RefuelScreenViewModelTest {
         settingsRepository = mockk()
         settingsFlow = MutableStateFlow(AppSettings())
         every { refuelRepository.getAllByDatePaged(any()) } returns emptyFlow<PagingData<RefuelEvent>>()
+        // The consumption map reads the flat list rather than the pager; an unstubbed call would
+        // hand a relaxed mock flow back and never emit.
+        every { refuelRepository.getAllByDate(any()) } returns emptyFlow<List<RefuelEvent>>()
         // `eventCarIdFlow` is an extension property on the interface, so it cannot be mocked: the
         // real implementation is exercised by stubbing the `settings` flow it maps from.
         every { settingsRepository.settings } returns settingsFlow
-        every { settingsRepository.units } returns MutableStateFlow(Units())
+        unitsFlow = MutableStateFlow(Units())
+        every { settingsRepository.units } returns unitsFlow
         viewModel = RefuelScreenViewModel(refuelRepository, locationRepository, settingsRepository)
     }
 
@@ -402,6 +412,77 @@ class RefuelScreenViewModelTest {
         // Assert
         assertThat(viewModel.expandedIds.value).containsExactly(kept)
     }
+
+    // endregion
+
+    // region Fuel consumption
+
+    @Test
+    fun `fuelConsumptions reports the interval closed by the newer full fill-up`() = runTest {
+        // Arrange - the older fill-up only starts the measurement
+        val older = refuelEvent(mileage = 1000, amount = "30", fullFillUp = true)
+        val newer = refuelEvent(mileage = 1500, amount = "20", fullFillUp = true)
+        every { refuelRepository.getAllByDate(null) } returns flowOf(listOf(newer, older))
+        backgroundScope.launch { viewModel.fuelConsumptions.collect() }
+
+        // Act
+        advanceUntilIdle()
+
+        // Assert - 20 L over 500 km is 4 L/100 km
+        val consumptions = viewModel.fuelConsumptions.value
+        assertThat(consumptions.keys).containsExactly(newer.id)
+        assertThat(consumptions.getValue(newer.id).value).isEqualTo(BigDecimal("4.00"))
+    }
+
+    @Test
+    fun `fuelConsumptions follows the preferred consumption unit`() = runTest {
+        // Arrange
+        val older = refuelEvent(mileage = 1000, amount = "30", fullFillUp = true)
+        val newer = refuelEvent(mileage = 1500, amount = "20", fullFillUp = true)
+        every { refuelRepository.getAllByDate(null) } returns flowOf(listOf(newer, older))
+        backgroundScope.launch { viewModel.fuelConsumptions.collect() }
+        advanceUntilIdle()
+
+        // Act - the user switches to distance per liquid
+        unitsFlow.value = Units(fuelConsumption = FuelConsumption.DISTANCE_PER_LIQUID)
+        advanceUntilIdle()
+
+        // Assert - 500 km on 20 L is 25 km/L
+        assertThat(viewModel.fuelConsumptions.value.getValue(newer.id).value)
+            .isEqualTo(BigDecimal("25.00"))
+    }
+
+    @Test
+    fun `fuelConsumptions stays empty when no event closes an interval`() = runTest {
+        // Arrange - a single event cannot be measured against itself
+        val only = refuelEvent(mileage = 1000, amount = "30", fullFillUp = true)
+        every { refuelRepository.getAllByDate(null) } returns flowOf(listOf(only))
+        backgroundScope.launch { viewModel.fuelConsumptions.collect() }
+
+        // Act
+        advanceUntilIdle()
+
+        // Assert
+        assertThat(viewModel.fuelConsumptions.value).isEmpty()
+    }
+
+    private fun refuelEvent(
+        id: UUID = UUID.randomUUID(),
+        mileage: Long?,
+        amount: String?,
+        fullFillUp: Boolean,
+    ): RefuelEvent = RefuelEvent(
+        id = id,
+        base = BaseColumns(
+            date = LocalDate.of(2025, 1, 1),
+            mileage = mileage
+        ),
+        amountLiters = amount?.let(::BigDecimal),
+        pricePerLiter = null,
+        totalCost = null,
+        paymentMethod = null,
+        fullFillUp = fullFillUp
+    )
 
     // endregion
 }

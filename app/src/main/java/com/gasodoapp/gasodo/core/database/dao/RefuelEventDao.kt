@@ -49,6 +49,16 @@ interface RefuelEventDao {
     @Query("SELECT * FROM refuel_events WHERE car_id = :carId ORDER BY date DESC")
     fun getAllOrderByDate(carId: UUID?): PagingSource<Int, RefuelEvent>
 
+    /**
+     * Every event of [carId], newest first, as one list instead of a paged stream.
+     *
+     * The ordering matches [getAllOrderByDate] so a figure measured from this list describes the
+     * very same neighbours the user sees in the paged list. Used where a neighbour outside the
+     * loaded page is needed, which the pager cannot provide.
+     */
+    @Query("SELECT * FROM refuel_events WHERE car_id = :carId ORDER BY date DESC")
+    fun getAllOrderByDateFlow(carId: UUID?): Flow<List<RefuelEvent>>
+
     @Query("SELECT * FROM refuel_events WHERE date BETWEEN :startRange AND :endRange AND car_id = :carId ORDER BY mileage DESC")
     fun getAllInDateRange(
         startRange: LocalDate,

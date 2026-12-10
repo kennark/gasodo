@@ -18,6 +18,17 @@ interface RefuelRepository {
     fun getAllByDatePaged(carId: UUID?): Flow<PagingData<RefuelEvent>>
 
     /**
+     * Every event of the given car ordered by date, newest first, as one reactive list.
+     *
+     * The order matches [getAllByDatePaged], so figures measured from this list describe the same
+     * neighbours the user sees in the paged one. Used where a neighbour outside the loaded page is
+     * needed.
+     *
+     * @param carId Id of the car to scope the read to
+     */
+    fun getAllByDate(carId: UUID?): Flow<List<RefuelEvent>>
+
+    /**
      * Events of the given month.
      *
      * @param carId Id of the car to scope the read to

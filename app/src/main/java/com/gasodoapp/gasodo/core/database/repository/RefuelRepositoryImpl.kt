@@ -28,6 +28,10 @@ class RefuelRepositoryImpl @Inject constructor(
         ).flow
     }
 
+    override fun getAllByDate(carId: UUID?): Flow<List<RefuelEvent>> {
+        return dao.getAllOrderByDateFlow(carId)
+    }
+
     override fun getAllByYearMonth(year: Int, month: Int, carId: UUID?): Flow<List<RefuelEvent>> {
         val startDate = LocalDate.of(year, month, 1)
         // The range is inclusive on both ends, so end on the last day of the month.

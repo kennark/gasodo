@@ -54,6 +54,7 @@ import com.gasodoapp.gasodo.core.database.entity.RefuelEvent
 import com.gasodoapp.gasodo.core.database.entity.SavedLocation
 import com.gasodoapp.gasodo.core.enums.PaymentMethod
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.core.utils.ConsumptionInterval
 import com.gasodoapp.gasodo.core.utils.toDisplayString
 import com.gasodoapp.gasodo.feature.mainscreen.navigation.AppOverflowMenu
 import com.gasodoapp.gasodo.feature.navigation.Destinations
@@ -86,6 +87,7 @@ fun RefuelScreen(
     val units by viewModel.units.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val expandedIds by viewModel.expandedIds.collectAsStateWithLifecycle()
+    val fuelConsumptions by viewModel.fuelConsumptions.collectAsStateWithLifecycle()
 
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -161,7 +163,8 @@ fun RefuelScreen(
             onEventTap = viewModel::onEventTap,
             onEventLongPress = viewModel::onEventLongPress,
             expandedIds = expandedIds,
-            onToggleExpanded = viewModel::onToggleExpanded
+            onToggleExpanded = viewModel::onToggleExpanded,
+            fuelConsumptions = fuelConsumptions
         )
     }
 
@@ -191,6 +194,7 @@ private fun MainContent(
     onEventLongPress: (UUID) -> Unit = {},
     expandedIds: Set<UUID> = emptySet(),
     onToggleExpanded: (UUID) -> Unit = {},
+    fuelConsumptions: Map<UUID, ConsumptionInterval> = emptyMap(),
 ) {
     LazyColumn(
         modifier = modifier
@@ -216,7 +220,8 @@ private fun MainContent(
                     onClick = { onEventTap(refuel.id) },
                     onLongClick = { onEventLongPress(refuel.id) },
                     isExpanded = refuel.id in expandedIds,
-                    onToggleExpand = { onToggleExpanded(refuel.id) }
+                    onToggleExpand = { onToggleExpanded(refuel.id) },
+                    consumption = fuelConsumptions[refuel.id]
                 )
             } else {
                 // Show placeholder for empty slots while paging
@@ -249,6 +254,7 @@ fun RefuelEventRow(
     onLongClick: () -> Unit = {},
     isExpanded: Boolean = false,
     onToggleExpand: () -> Unit = {},
+    consumption: ConsumptionInterval? = null,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
 
@@ -425,6 +431,10 @@ fun RefuelEventRow(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Above the extra details and independent of them: the figure is the reason the
+                    // card is opened, and it needs no payment method, location or notes to exist.
+                    consumption?.let { FuelConsumptionDetails(it, units) }
+
                     if (hasExtraData) {
                         Text(
                             text = stringResource(R.string.common_extra_details),
@@ -504,6 +514,52 @@ fun RefuelEventRow(
     }
 }
 
+/**
+ * Fuel consumption measured between this event and the full fill-up below it in the list.
+ *
+ * Rendered above the extra details, because the figure is what the card is opened for. Only full
+ * fill-ups that close a measurable interval reach here: the row is handed `null` for a partial
+ * fill-up and for the oldest full fill-up, and the block is then omitted entirely rather than shown
+ * with an inaccurate number.
+ */
+@Composable
+private fun FuelConsumptionDetails(
+    consumption: ConsumptionInterval,
+    units: Units,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        MediumLabelText(stringResource(R.string.refuel_fuel_consumption))
+        Text(
+            text = stringResource(
+                R.string.common_value_with_unit,
+                consumption.value.toDisplayString(2),
+                units.consumptionLabel
+            ),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        // The span the figure was measured over, so the number explains itself.
+        Text(
+            text = stringResource(
+                R.string.refuel_consumption_span,
+                stringResource(
+                    R.string.common_value_with_unit,
+                    consumption.distance.toDisplayString(),
+                    units.distanceLabel
+                ),
+                stringResource(
+                    R.string.common_value_with_unit,
+                    consumption.volume.toDisplayString(2),
+                    units.liquidLabel
+                )
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 @Preview(wallpaper = Wallpapers.NONE)
 @Composable
 fun RefuelCardPreview() {
@@ -526,7 +582,8 @@ fun RefuelCardPreview() {
 }
 
 /**
- * Shows the card with its extra details revealed, so the expanded layout can be inspected.
+ * Shows the card with its extra details and its measured consumption revealed, so the expanded
+ * layout can be inspected.
  */
 @Preview(wallpaper = Wallpapers.NONE)
 @Composable
@@ -548,7 +605,39 @@ fun RefuelCardExpandedPreview() {
         onDeleteEvent = {},
         onNavigateToEdit = {},
         getSavedLocation = { return@RefuelEventRow SavedLocation(name = "name") },
-        isExpanded = true
+        isExpanded = true,
+        consumption = ConsumptionInterval(
+            distance = 412,
+            volume = BigDecimal("31.20"),
+            value = BigDecimal("7.57")
+        )
+    )
+}
+
+/**
+ * Shows the expanded card of a partial fill-up: the consumption block is absent, because the tank
+ * is not full at either end of the span and the figure would be inaccurate.
+ */
+@Preview(wallpaper = Wallpapers.NONE)
+@Composable
+fun RefuelCardExpandedPartialFillUpPreview() {
+    RefuelEventRow(
+        refuelEvent = RefuelEvent(
+            base = BaseColumns(
+                date = LocalDate.of(2024, 1, 15),
+                mileage = 123543,
+            ),
+            amountLiters = BigDecimal("20.00"),
+            pricePerLiter = BigDecimal("1.599"),
+            totalCost = BigDecimal("31.98"),
+            paymentMethod = PaymentMethod.CARD,
+            fullFillUp = false
+        ),
+        onDeleteEvent = {},
+        onNavigateToEdit = {},
+        getSavedLocation = { return@RefuelEventRow SavedLocation(name = "name") },
+        isExpanded = true,
+        consumption = null
     )
 }
 

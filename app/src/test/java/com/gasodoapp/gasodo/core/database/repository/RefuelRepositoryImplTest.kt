@@ -41,6 +41,37 @@ class RefuelRepositoryImplTest {
     }
 
     @Test
+    fun `getAllByDate delegates to the DAO flow`() = runTest {
+        // Arrange
+        val carId = UUID.randomUUID()
+        val expectedEvents = listOf(
+            makeRefuelEvent(date = LocalDate.of(2025, 6, 20)),
+            makeRefuelEvent(date = LocalDate.of(2025, 6, 10))
+        )
+        every { dao.getAllOrderByDateFlow(carId) } returns flowOf(expectedEvents)
+
+        // Act
+        var result: List<RefuelEvent> = emptyList()
+        repository.getAllByDate(carId).collect { value -> result = value }
+
+        // Assert
+        verify(exactly = 1) { dao.getAllOrderByDateFlow(carId) }
+        assertThat(result).isEqualTo(expectedEvents)
+    }
+
+    @Test
+    fun `getAllByDate passes a null car id through, as single car mode does`() = runTest {
+        // Arrange
+        every { dao.getAllOrderByDateFlow(null) } returns flowOf(emptyList())
+
+        // Act
+        repository.getAllByDate(null).collect { }
+
+        // Assert
+        verify(exactly = 1) { dao.getAllOrderByDateFlow(null) }
+    }
+
+    @Test
     fun `getAllByYearMonth delegates to DAO with correct date range`() = runTest {
         // Arrange
         val year = 2025

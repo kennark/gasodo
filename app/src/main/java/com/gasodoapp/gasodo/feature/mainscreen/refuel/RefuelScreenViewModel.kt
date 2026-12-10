@@ -19,6 +19,8 @@ import com.gasodoapp.gasodo.core.selection.toggleItem
 import com.gasodoapp.gasodo.core.settings.SettingsRepository
 import com.gasodoapp.gasodo.core.settings.Units
 import com.gasodoapp.gasodo.core.settings.selectedCarIdFlow
+import com.gasodoapp.gasodo.core.utils.ConsumptionInterval
+import com.gasodoapp.gasodo.core.utils.FuelConsumptionCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -62,6 +65,28 @@ class RefuelScreenViewModel @Inject constructor(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = Units(),
             )
+
+    /**
+     * Fuel consumption measured between full fill-ups, keyed by the id of the closing event.
+     *
+     * Read from the unscoped event list rather than from [pagedItems]: the full fill-up that closes
+     * an interval usually sits outside the loaded page, so a row cannot find it in the pager.
+     * Deriving the whole map here keeps the rows dumb and means a card whose id is missing simply
+     * shows no figure. [units] is combined in so the figure follows the preferred ratio without a
+     * recomputation triggered by the row itself.
+     */
+    val fuelConsumptions: StateFlow<Map<UUID, ConsumptionInterval>> =
+        combine(
+            settingsRepository.selectedCarIdFlow
+                .flatMapLatest { carId -> refuelRepository.getAllByDate(carId) },
+            settingsRepository.units,
+        ) { events, units ->
+            FuelConsumptionCalculator.calculateFor(events, units.fuelConsumption)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap(),
+        )
 
     fun onDeleteEvent(event: RefuelEvent) {
         _expandedIds.collapse(event.id)

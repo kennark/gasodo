@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?><!-- Strings for the first run onboarding flow. -->
+<resources>
+
+    <!-- Start stage -->
+    <string name="onboarding_start_title">Welcome to Gasodo</string>
+    <string name="onboarding_start_subtitle">Track every refuel, maintenance and inspection in one place and see what your car really costs you.</string>
+
+    <!-- Units stage -->
+    <string name="onboarding_units_title">Choose your units</string>
+    <string name="onboarding_units_subtitle">Pick how distances, fuel volumes and prices are shown. Everything can be changed later in Settings.</string>
+    <string name="onboarding_preset_label">Quick setup</string>
+    <string name="onboarding_preset_metric">Metric</string>
+    <string name="onboarding_preset_imperial">Imperial</string>
+
+    <!-- Car stage -->
+    <string name="onboarding_car_title">Add your first car</string>
+    <string name="onboarding_car_subtitle">Every refuel, maintenance and inspection is stored for one car.</string>
+
+    <!-- Flow navigation -->
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_get_started">Get started</string>
+
+</resources>

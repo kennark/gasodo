@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+    Strings of the reusable car setup card. Feature specific wording lives in strings_<feature>.xml.
+-->
+<resources>
+
+    <string name="car_setup_title">Your car</string>
+    <string name="car_setup_explanation">Refuels, maintenance and inspections are always logged for one car, so create your first one to start tracking.</string>
+    <string name="car_setup_add_extra">More cars can be added later from the management options.</string>
+    <string name="car_setup_add">Add car</string>
+
+</resources>

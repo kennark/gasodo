@@ -3,32 +3,20 @@ package com.gasodoapp.gasodo.feature.settings
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,8 +32,11 @@ import com.gasodoapp.gasodo.core.enums.units.FuelConsumption
 import com.gasodoapp.gasodo.core.enums.units.Liquid
 import com.gasodoapp.gasodo.core.settings.AppSettings
 import com.gasodoapp.gasodo.core.settings.Units
+import com.gasodoapp.gasodo.ui.components.LabelledDropdown
 import com.gasodoapp.gasodo.ui.components.RowOfTextAndSwitch
+import com.gasodoapp.gasodo.ui.components.SectionCard
 import com.gasodoapp.gasodo.ui.components.TopBarScaffold
+import com.gasodoapp.gasodo.ui.components.units.UnitsSection
 import com.gasodoapp.gasodo.ui.icons.arrow_back
 import com.gasodoapp.gasodo.ui.theme.GasodoTheme
 
@@ -107,7 +98,7 @@ private fun SettingsContent(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SettingsCard(title = stringResource(R.string.settings_appearance)) {
+        SectionCard(title = stringResource(R.string.settings_appearance)) {
             ThemeModeSelector(
                 themeMode = settings.themeMode,
                 onThemeModeChange = onThemeModeChange,
@@ -120,8 +111,8 @@ private fun SettingsContent(
             }
         }
 
-        SettingsCard(title = stringResource(R.string.settings_overview)) {
-            SettingsDropdown(
+        SectionCard(title = stringResource(R.string.settings_overview)) {
+            LabelledDropdown(
                 label = stringResource(R.string.settings_overview_default_time_period),
                 options = DefaultTimePeriod.entries,
                 selected = settings.overviewDefaultTimePeriod,
@@ -130,36 +121,13 @@ private fun SettingsContent(
             )
         }
 
-        SettingsCard(title = stringResource(R.string.settings_units)) {
-            SettingsDropdown(
-                label = stringResource(R.string.settings_distance),
-                options = Distance.entries,
-                selected = units.distance,
-                optionLabel = { stringResource(it.nameRes) },
-                onSelect = onDistanceUnitChange,
-            )
-            SettingsDropdown(
-                label = stringResource(R.string.settings_fuel_volume),
-                options = Liquid.entries,
-                selected = units.liquid,
-                optionLabel = { stringResource(it.nameRes) },
-                onSelect = onLiquidUnitChange,
-            )
-            SettingsDropdown(
-                label = stringResource(R.string.settings_currency_symbol),
-                options = Currency.entries,
-                selected = units.currency,
-                optionLabel = { stringResource(it.nameRes) },
-                onSelect = onCurrencyUnitChange,
-            )
-            SettingsDropdown(
-                label = stringResource(R.string.settings_fuel_consumption),
-                options = FuelConsumption.entries,
-                selected = units.fuelConsumption,
-                optionLabel = { it.getName(units.distance, units.liquid) },
-                onSelect = onFuelConsumptionUnitChange
-            )
-        }
+        UnitsSection(
+            units = units,
+            onDistanceUnitChange = onDistanceUnitChange,
+            onLiquidUnitChange = onLiquidUnitChange,
+            onCurrencyChange = onCurrencyUnitChange,
+            onFuelConsumptionUnitChange = onFuelConsumptionUnitChange,
+        )
     }
 }
 
@@ -211,93 +179,6 @@ private fun DynamicThemeSwitch(
         checked = useDynamicTheme,
         onCheckedChange = onDynamicThemeSwitch
     )
-}
-
-/**
- * Read only dropdown used to pick one of the [options].
- *
- * The text field only displays the current selection, the menu is what changes it.
- *
- * [optionLabel] is a composable lambda because the labels are string resources.
- */
-@Composable
-private fun <T> SettingsDropdown(
-    label: String,
-    options: List<T>,
-    selected: T,
-    optionLabel: @Composable (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    supportingText: String? = null,
-) {
-    var expanded by remember { mutableStateOf(value = false) }
-
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        val selectedLabel = optionLabel(selected)
-        OutlinedTextField(
-            value = selectedLabel,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(label) },
-            supportingText = supportingText?.let { text ->
-                { Text(text) }
-            },
-            trailingIcon = {
-                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-            },
-            modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth(),
-        )
-
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            options.forEach { option ->
-                val label = optionLabel(option)
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsCard(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            content()
-        }
-    }
 }
 
 @Preview(showBackground = true)

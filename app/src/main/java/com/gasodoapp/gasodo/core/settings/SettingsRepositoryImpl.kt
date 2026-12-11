@@ -15,11 +15,13 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DISTANCE_UNIT_K
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DYNAMIC_THEME_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.FUEL_CONSUMPTION_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.LIQUID_UNIT_KEY
+import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.ONBOARDING_COMPLETED_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.OVERVIEW_DEFAULT_TIME_PERIOD_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.SELECTED_CAR_ID_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.THEME_MODE_KEY
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.util.UUID
@@ -55,6 +57,12 @@ class SettingsRepositoryImpl @Inject constructor(
                     fuelConsumption = FuelConsumption.fromName(preferences[FUEL_CONSUMPTION_KEY])
                 )
             }
+
+    override val onboardingCompleted: Flow<Boolean> =
+        readablePreferences()
+            // Absent means "never ran", which reads the same as not completed yet.
+            .map { preferences -> preferences[ONBOARDING_COMPLETED_KEY] ?: false }
+            .distinctUntilChanged()
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { preferences ->
@@ -107,6 +115,12 @@ class SettingsRepositoryImpl @Inject constructor(
             } else {
                 preferences[SELECTED_CAR_ID_KEY] = id.toString()
             }
+        }
+    }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[ONBOARDING_COMPLETED_KEY] = completed
         }
     }
 

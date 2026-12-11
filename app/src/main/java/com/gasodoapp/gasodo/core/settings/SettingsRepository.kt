@@ -70,6 +70,19 @@ interface SettingsRepository {
      * Stores the ratio fuel consumption is presented as.
      */
     suspend fun setFuelConsumption(unit: FuelConsumption)
+
+    /**
+     * Whether the first run onboarding was finished.
+     *
+     * Emits `false` until the flow has been completed at least once. Kept out of [AppSettings]
+     * because it is app state rather than a preference the settings screen lets the user change.
+     */
+    val onboardingCompleted: Flow<Boolean>
+
+    /**
+     * Stores whether the first run onboarding was finished.
+     */
+    suspend fun setOnboardingCompleted(completed: Boolean)
 }
 
 /**

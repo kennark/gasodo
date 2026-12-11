@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 fun <T> OptionButtonRow(
     label: String,
     options: List<T>,
-    selectedOption: T,
+    selectedOption: T?,
     optionLabel: @Composable (T) -> String,
     onSelectionChange: (T) -> Unit,
     modifier: Modifier = Modifier,

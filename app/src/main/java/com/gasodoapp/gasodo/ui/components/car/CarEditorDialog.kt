@@ -1,4 +1,4 @@
-package com.gasodoapp.gasodo.feature.manage.carselect
+package com.gasodoapp.gasodo.ui.components.car
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -51,6 +51,9 @@ import java.time.format.FormatStyle
  *
  * Only the name is required, every other attribute is optional and stored as `null` when the user
  * leaves it empty.
+ *
+ * Shared by every screen that lets the user create a car: the car catalogue and the onboarding
+ * flow. The state and the persistence behind it live in [CarEditorStateHolder].
  *
  * @param fuelTypeLabels localised name of every fuel type, resolved by the caller so the dialog
  * itself stays free of resource lookups for the dropdown labels.

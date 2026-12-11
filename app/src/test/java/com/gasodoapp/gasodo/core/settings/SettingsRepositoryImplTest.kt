@@ -15,6 +15,7 @@ import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DISTANCE_UNIT_K
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.DYNAMIC_THEME_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.FUEL_CONSUMPTION_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.LIQUID_UNIT_KEY
+import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.ONBOARDING_COMPLETED_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.OVERVIEW_DEFAULT_TIME_PERIOD_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.SELECTED_CAR_ID_KEY
 import com.gasodoapp.gasodo.core.settings.SettingsRepositoryKeys.THEME_MODE_KEY
@@ -694,5 +695,69 @@ class SettingsRepositoryImplTest {
 
         // Assert
         assertThat(settings.selectedCarId).isEqualTo(carId)
+    }
+
+    /**
+     * An installation that never ran the flow must read as "not completed", which is what makes
+     * the app open on onboarding.
+     */
+    @Test
+    fun `onboarding completion defaults to false`() = runTest {
+        // Act
+        val completed = repository.onboardingCompleted.first()
+
+        // Assert
+        assertThat(completed).isFalse()
+    }
+
+    @Test
+    fun `setOnboardingCompleted true is emitted by the flow`() = runTest {
+        // Act
+        repository.setOnboardingCompleted(true)
+        val completed = repository.onboardingCompleted.first()
+
+        // Assert
+        assertThat(completed).isTrue()
+    }
+
+    @Test
+    fun `setOnboardingCompleted overwrites the previously stored value`() = runTest {
+        // Act
+        repository.setOnboardingCompleted(true)
+        repository.setOnboardingCompleted(false)
+        val completed = repository.onboardingCompleted.first()
+
+        // Assert
+        assertThat(completed).isFalse()
+    }
+
+    /**
+     * Guards the persisted key name, so a rename does not silently send every existing user through
+     * onboarding again.
+     */
+    @Test
+    fun `the onboarding flag is stored under the onboarding_completed key`() {
+        assertThat(ONBOARDING_COMPLETED_KEY.name).isEqualTo("onboarding_completed")
+    }
+
+    /**
+     * The flag is app state, not a preference, so writing it must leave the user's settings alone.
+     */
+    @Test
+    fun `storing the onboarding flag does not change the other preferences`() = runTest {
+        // Arrange
+        repository.setThemeMode(ThemeMode.DARK)
+        repository.setOverviewDefaultTimePeriod(DefaultTimePeriod.YEAR)
+        repository.setDistanceUnit(Distance.MILE)
+
+        // Act
+        repository.setOnboardingCompleted(true)
+        val settings = repository.settings.first()
+        val units = repository.units.first()
+
+        // Assert
+        assertThat(settings.themeMode).isEqualTo(ThemeMode.DARK)
+        assertThat(settings.overviewDefaultTimePeriod).isEqualTo(DefaultTimePeriod.YEAR)
+        assertThat(units.distance).isEqualTo(Distance.MILE)
     }
 }

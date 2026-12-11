@@ -29,6 +29,7 @@ import com.gasodoapp.gasodo.core.enums.FuelType
 import com.gasodoapp.gasodo.ui.components.DeleteDialog
 import com.gasodoapp.gasodo.ui.components.MediumLabelText
 import com.gasodoapp.gasodo.ui.components.TopBarScaffold
+import com.gasodoapp.gasodo.ui.components.car.CarEditorDialog
 import com.gasodoapp.gasodo.ui.components.catalogue.CatalogueList
 import com.gasodoapp.gasodo.ui.icons.add
 import com.gasodoapp.gasodo.ui.icons.arrow_back

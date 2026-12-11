@@ -3,6 +3,10 @@ package com.gasodoapp.gasodo.feature.navigation
 import androidx.annotation.StringRes
 import com.gasodoapp.gasodo.R
 
+const val MAIN_SCREEN_ROUTE = "mainscreen"
+
+const val ONBOARDING_ROUTE = "onboarding"
+
 enum class Destinations(
     val route: String,
     @param:StringRes val labelRes: Int,

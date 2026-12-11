@@ -11,21 +11,37 @@ import com.gasodoapp.gasodo.feature.manage.carselect.CarSelectScreen
 import com.gasodoapp.gasodo.feature.manage.inspectablepart.InspectablePartScreen
 import com.gasodoapp.gasodo.feature.manage.maintenanceservicetype.MaintenanceServiceTypeScreen
 import com.gasodoapp.gasodo.feature.manage.savedlocation.SavedLocationScreen
+import com.gasodoapp.gasodo.feature.onboarding.OnboardingScreen
 import com.gasodoapp.gasodo.feature.settings.SettingsScreen
 
-const val MAIN_SCREEN_ROUTE = "mainscreen"
 
+/**
+ * Root navigation of the app.
+ */
 @Composable
 fun AppNavHost(
+    startWithOnboarding: Boolean,
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
 
     NavHost(
         navController,
-        startDestination = MAIN_SCREEN_ROUTE,
+        startDestination = if (startWithOnboarding) ONBOARDING_ROUTE else MAIN_SCREEN_ROUTE,
         modifier = modifier
     ) {
+        composable(ONBOARDING_ROUTE) {
+            OnboardingScreen(
+                onFinished = {
+                    // The onboarding entry is dropped.
+                    navController.navigate(MAIN_SCREEN_ROUTE) {
+                        popUpTo(ONBOARDING_ROUTE) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
         val onNavigateToManageDestination: (Destinations) -> Unit = { destination ->
             navController.navigate(destination.route)
         }

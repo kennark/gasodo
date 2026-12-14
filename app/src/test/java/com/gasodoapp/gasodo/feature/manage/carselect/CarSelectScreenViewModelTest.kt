@@ -53,6 +53,8 @@ class CarSelectScreenViewModelTest {
         stored = MutableStateFlow(emptyList())
         every { repository.getAll() } returns stored
         coEvery { repository.countUsage(any()) } returns 0
+        // By default the deleted car is the last one left in the catalogue.
+        coEvery { repository.getNext(any()) } returns null
 
         // `settings` is exposed as a StateFlow backed by the repository flow, so stubbing it is
         // enough for the ViewModel to observe AppSettings.
@@ -453,14 +455,42 @@ class CarSelectScreenViewModelTest {
     }
 
     @Test
-    fun `onDeleteConfirm deletes the active car and clears the selection`() = runTest {
+    fun `onDeleteConfirm deletes the active car and clears the selection when no car is left`() =
+        runTest {
+            // Arrange
+            val car = makeCar(name = "Golf 7")
+            settingsFlow.value = AppSettings(selectedCarId = car.id)
+            val settingsJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.settings.collect {}
+            }
+            advanceUntilIdle()
+            coEvery { repository.delete(car) } just runs
+            viewModel.onDeleteClick(car)
+            advanceUntilIdle()
+
+            // Act
+            viewModel.onDeleteConfirm(car)
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 1) { settingsRepository.setSelectedCarId(null) }
+            coVerify(exactly = 1) { repository.delete(car) }
+            assertThat(viewModel.pendingDelete.value).isNull()
+
+            settingsJob.cancel()
+        }
+
+    @Test
+    fun `onDeleteConfirm selects the next car when the active car is deleted`() = runTest {
         // Arrange
         val car = makeCar(name = "Golf 7")
+        val next = makeCar(name = "Passat")
         settingsFlow.value = AppSettings(selectedCarId = car.id)
         val settingsJob = launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.settings.collect {}
         }
         advanceUntilIdle()
+        coEvery { repository.getNext(car.id) } returns next
         coEvery { repository.delete(car) } just runs
         viewModel.onDeleteClick(car)
         advanceUntilIdle()
@@ -470,9 +500,8 @@ class CarSelectScreenViewModelTest {
         advanceUntilIdle()
 
         // Assert
-        coVerify(exactly = 1) { settingsRepository.setSelectedCarId(null) }
+        coVerify(exactly = 1) { settingsRepository.setSelectedCarId(next.id) }
         coVerify(exactly = 1) { repository.delete(car) }
-        assertThat(viewModel.pendingDelete.value).isNull()
 
         settingsJob.cancel()
     }
@@ -497,6 +526,7 @@ class CarSelectScreenViewModelTest {
 
         // Assert
         coVerify(exactly = 0) { settingsRepository.setSelectedCarId(any()) }
+        coVerify(exactly = 0) { repository.getNext(any()) }
         coVerify(exactly = 1) { repository.delete(car) }
 
         settingsJob.cancel()

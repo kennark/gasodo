@@ -10,6 +10,7 @@ import java.util.UUID
 interface CarRepository {
     fun getAll(): Flow<List<Car>>
     suspend fun getById(id: UUID): Car?
+    suspend fun getNext(id: UUID): Car?
     suspend fun insert(car: Car)
     suspend fun update(car: Car)
     suspend fun delete(car: Car)

@@ -19,6 +19,9 @@ class CarRepositoryImpl @Inject constructor(
     override suspend fun getById(id: UUID): Car? =
         dao.getById(id)
 
+    override suspend fun getNext(id: UUID): Car? =
+        dao.getNext(id)
+
     override suspend fun insert(car: Car) {
         dao.insert(car)
     }

@@ -197,7 +197,7 @@ class CarSelectScreenViewModel @Inject constructor(
     /**
      * Deletes [target] and closes the confirmation dialog.
      *
-     * The selection is cleared first when it points at the deleted car, so no event list is left
+     * The selection is updated to the next car, if it points at the deleted car, so no event list is left
      * filtering on an id that no longer exists.
      *
      * The target is passed in rather than read from [pendingDelete] because the confirm button of
@@ -209,7 +209,7 @@ class CarSelectScreenViewModel @Inject constructor(
 
         viewModelScope.launch {
             if (settings.value.selectedCarId == target.id) {
-                settingsRepository.setSelectedCarId(null)
+                settingsRepository.setSelectedCarId(repository.getNext(target.id)?.id)
             }
             repository.delete(target)
         }

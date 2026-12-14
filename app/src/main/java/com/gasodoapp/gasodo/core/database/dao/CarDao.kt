@@ -34,6 +34,12 @@ interface CarDao {
     @Query("SELECT * FROM cars ORDER BY name ASC")
     fun getAll(): Flow<List<Car>>
 
+    /**
+     * The first car (by name) other than [id], or `null` when it is the only one left.
+     */
+    @Query("SELECT * FROM cars WHERE ID != :id ORDER BY name ASC LIMIT 1")
+    suspend fun getNext(id: UUID): Car?
+
     @Query("DELETE FROM cars WHERE id = :id")
     suspend fun deleteById(id: UUID)
 

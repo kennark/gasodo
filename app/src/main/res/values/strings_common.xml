@@ -40,11 +40,11 @@
     <string name="common_extra_details">Extra Details</string>
 
     <!-- Placeholder shown when an optional value is not set -->
-    <string name="common_no_value">-</string>
+    <string name="common_no_value" translatable="false">-</string>
 
     <!-- Joins a rendered number and the unit it is expressed in, for example "12.50 €".
          The space is non-breaking so a unit never wraps away from its value. -->
-    <string name="common_value_with_unit">%1$s\u00A0%2$s</string>
+    <string name="common_value_with_unit" translatable="false">%1$s\u00A0%2$s</string>
 
     <!-- Delete confirmation dialog -->
     <string name="delete_dialog_title">Delete this event?</string>

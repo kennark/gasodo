@@ -10,6 +10,6 @@
     <!-- Fuel consumption of an expanded event, measured up to the next full fill-up -->
     <string name="refuel_fuel_consumption">Fuel Consumption</string>
     <!-- %1$s is the distance covered, %2$s the fuel burnt over it -->
-    <string name="refuel_consumption_span">%1$s \u00B7 %2$s</string>
+    <string name="refuel_consumption_span" translatable="false">%1$s \u00B7 %2$s</string>
 
 </resources>

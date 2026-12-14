@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,15 +21,50 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.gasodoapp.gasodo.feature.navigation.Destinations
 
 /**
- * Separate navigation for the main screen (the 4 bottom bar pages, and the add/edit event dialogs)
+ * Entry point of the logged in app: the 4 bottom bar pages, the add/edit event dialogs, and the
+ * prompt that has to be cleared before any of that can be used.
+ *
+ * Every page lists the events of a car, so while the car table is empty the whole scaffold is
+ * replaced by [FirstCarScreen]: no pages, no bottom navigation bar and no add event button, because
+ * all three would lead nowhere. The pages are only composed once a car exists, which also means
+ * creating the first one opens the flow on its start destination without any navigation reset.
+ *
+ * @param onNavigateToManageDestination navigates to one of the management screens of the app.
  */
 @Composable
 fun MainScreen(
+    onNavigateToManageDestination: (Destinations) -> Unit,
+    viewModel: MainScreenViewModel = hiltViewModel<MainScreenViewModel>(),
+) {
+    val hasCars by viewModel.hasCars.collectAsStateWithLifecycle()
+
+    when (hasCars) {
+        // The car list is still being read. Rendering an empty surface in the theme's background
+        // colour avoids flashing the first car prompt on installations that do have a car.
+        null -> Surface(modifier = Modifier.fillMaxSize()) {}
+
+        false -> FirstCarScreen(editor = viewModel.carEditor)
+
+        true -> MainScreenContent(
+            onNavigateToManageDestination = onNavigateToManageDestination,
+        )
+    }
+}
+
+/**
+ * Separate navigation for the main screen (the 4 bottom bar pages, and the add/edit event dialogs)
+ *
+ * @param onNavigateToManageDestination navigates to one of the management screens of the app.
+ */
+@Composable
+private fun MainScreenContent(
     onNavigateToManageDestination: (Destinations) -> Unit
 ) {
 

@@ -66,7 +66,7 @@
         <item quantity="one">This car has %1$d event, which will be deleted with it. Deleted items can not be recovered.</item>
         <item quantity="other">This car has %1$d events, which will be deleted with it. Deleted items can not be recovered.</item>
     </plurals>
-    <string name="manage_cars_delete_active_note">It is also the active car, so the app will show every event again until you pick another one.</string>
+    <string name="manage_cars_delete_active_note">It is also the active car. When deleted, the next car from the list is selected as active.</string>
 
     <!-- Active car block on the car screen -->
     <string name="manage_cars_active_title">Active car</string>

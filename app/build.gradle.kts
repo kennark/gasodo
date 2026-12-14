@@ -23,7 +23,7 @@ android {
         val timestampVersionCode = (nowMillis / (60000)).toInt()
         versionCode = timestampVersionCode
 
-        versionName = "1.2.0"
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

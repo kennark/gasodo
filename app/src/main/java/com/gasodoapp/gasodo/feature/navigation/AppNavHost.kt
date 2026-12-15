@@ -1,5 +1,8 @@
 package com.gasodoapp.gasodo.feature.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
@@ -28,7 +31,9 @@ fun AppNavHost(
     NavHost(
         navController,
         startDestination = if (startWithOnboarding) ONBOARDING_ROUTE else MAIN_SCREEN_ROUTE,
-        modifier = modifier
+        modifier = modifier,
+        predictivePopExitTransition = { fadeOut(tween(700)) },
+        predictivePopEnterTransition = { fadeIn(tween(700)) }
     ) {
         composable(ONBOARDING_ROUTE) {
             OnboardingScreen(

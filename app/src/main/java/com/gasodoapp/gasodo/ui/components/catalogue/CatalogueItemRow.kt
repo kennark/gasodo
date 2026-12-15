@@ -30,6 +30,8 @@ import com.gasodoapp.gasodo.ui.icons.edit
 /**
  * Card row shared by the catalogue management screens
  *
+ * @param onEditClick when supplied, the row ends with an edit button.
+ * @param onDeleteClick when supplied, the row ends with a destructive delete button.
  * @param selected whether this row is the current choice of the list. Only meaningful together
  * with [onItemClick].
  * @param onItemClick when supplied the card becomes selectable and shows a leading radio button,
@@ -40,8 +42,8 @@ import com.gasodoapp.gasodo.ui.icons.edit
 fun CatalogueItemRow(
     title: String,
     notes: String?,
-    onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit,
+    onEditClick: (() -> Unit)? = null,
+    onDeleteClick: (() -> Unit)? = null,
     selected: Boolean = false,
     onItemClick: (() -> Unit)? = null,
 ) {
@@ -89,27 +91,34 @@ fun CatalogueItemRow(
                 }
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilledTonalIconButton(onClick = onEditClick) {
-                    Icon(
-                        imageVector = edit,
-                        contentDescription = stringResource(R.string.cd_edit_item, title)
-                    )
-                }
-                FilledTonalIconButton(
-                    onClick = onDeleteClick,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    )
+            // Omitted entirely for pickers without edit/delete actions
+            if (onEditClick != null || onDeleteClick != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = delete,
-                        contentDescription = stringResource(R.string.cd_delete_item, title)
-                    )
+                    if (onEditClick != null) {
+                        FilledTonalIconButton(onClick = onEditClick) {
+                            Icon(
+                                imageVector = edit,
+                                contentDescription = stringResource(R.string.cd_edit_item, title)
+                            )
+                        }
+                    }
+                    if (onDeleteClick != null) {
+                        FilledTonalIconButton(
+                            onClick = onDeleteClick,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Icon(
+                                imageVector = delete,
+                                contentDescription = stringResource(R.string.cd_delete_item, title)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -125,6 +134,23 @@ private fun CatalogueItemRowPreview() {
         onEditClick = {},
         onDeleteClick = {}
     )
+}
+
+@Preview
+@Composable
+private fun CatalogueItemRowPickerPreview() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CatalogueItemRow(
+            title = "Family Wagon",
+            notes = "Volvo V70 · Diesel",
+            onItemClick = {}
+        )
+        CatalogueItemRow(
+            title = "Commuter",
+            notes = "Toyota Corolla",
+            onItemClick = {}
+        )
+    }
 }
 
 @Preview

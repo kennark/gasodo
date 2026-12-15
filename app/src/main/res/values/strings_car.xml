@@ -8,4 +8,8 @@
     <string name="car_setup_add_extra">More cars can be added later from the management options.</string>
     <string name="car_setup_add">Add car</string>
 
+    <!-- Picking one of the cars that already exist while none of them is active -->
+    <string name="car_pick_title">Select your car</string>
+    <string name="car_pick_explanation">Refuels, maintenance and inspections are always logged for one car, so pick the one to start with.</string>
+
 </resources>

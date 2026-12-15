@@ -25,6 +25,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gasodoapp.gasodo.R
 import com.gasodoapp.gasodo.core.database.entity.Car
+import com.gasodoapp.gasodo.core.database.entity.details
 import com.gasodoapp.gasodo.core.enums.FuelType
 import com.gasodoapp.gasodo.ui.components.DeleteDialog
 import com.gasodoapp.gasodo.ui.components.MediumLabelText
@@ -160,7 +161,7 @@ private fun CarSelectContent(
             emptySubtitle = stringResource(R.string.manage_cars_empty_subtitle),
             key = { it.id },
             title = { it.name },
-            notes = { carDetails(it, fuelTypeLabels) },
+            notes = { it.details(fuelTypeLabels) },
             onSearchQueryChange = onSearchQueryChange,
             onEditClick = onEditClick,
             onDeleteClick = onDeleteClick,
@@ -210,17 +211,6 @@ private fun ActiveCarCard(
         }
     }
 }
-
-/**
- * Secondary line of a row: make and model, fuel type and license plate, skipping the ones that were
- * never filled in. Returns `null` when nothing is set so the row stays single line.
- */
-private fun carDetails(car: Car, fuelTypeLabels: Map<FuelType, String>): String? =
-    listOfNotNull(
-        listOfNotNull(car.make, car.model).joinToString(" ").ifBlank { null },
-        car.fuelType?.let { fuelTypeLabels[it] },
-        car.licensePlate,
-    ).joinToString(" · ").ifBlank { null }
 
 /**
  * Explains the consequences of removing a car: its events are deleted with it, and the app loses

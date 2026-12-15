@@ -24,12 +24,14 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Unit tests for [MainScreenViewModel].
- * Tests cover the car list the main screen is gated on: the unknown state before the table has been
- * read, the empty and non-empty cases, the transitions a create or a delete causes, and the dialog
- * that creates the missing car.
+ * Tests cover the state the main screen is gated on: the unknown state before the car table and the
+ * stored selection have been read, the combinations of "a car exists" and "a car is selected" that
+ * either open the gate or ask for it, picking a car from the offered list, and the dialog that
+ * creates a missing car.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainScreenViewModelTest {
@@ -48,7 +50,9 @@ class MainScreenViewModelTest {
         cars = MutableStateFlow(emptyList())
         every { carRepository.getAll() } returns cars
 
-        // The editor holder reads the selection to decide whether a new car becomes the active one.
+        // The state reads the selection, and the editor holder reads it to decide whether a new car
+        // becomes the active one. `selectedCarIdFlow` is an extension property on the interface, so
+        // the real mapping runs as long as `settings` is stubbed.
         settings = MutableStateFlow(AppSettings())
         every { settingsRepository.settings } returns settings
         coEvery { settingsRepository.setSelectedCarId(any()) } just runs
@@ -60,11 +64,11 @@ class MainScreenViewModelTest {
     }
 
     /**
-     * Guessing here would show the first car prompt on installations that do have one, so the gate
-     * has to stay closed until the table has answered.
+     * Guessing here would show the car prompt on installations that do have an active car, so the
+     * state has to stay unknown until the table and the selection have answered.
      */
     @Test
-    fun `having cars stays unknown until the car list is read`() = runTest {
+    fun `the state stays unknown until the car list is read`() = runTest {
         // Arrange
         every { carRepository.getAll() } returns MutableSharedFlow()
         val viewModel = MainScreenViewModel(carRepository, settingsRepository)
@@ -73,11 +77,11 @@ class MainScreenViewModelTest {
         advanceUntilIdle()
 
         // Assert
-        assertThat(viewModel.hasCars.value).isNull()
+        assertThat(viewModel.state.value).isNull()
     }
 
     @Test
-    fun `an empty car list closes the gate`() = runTest {
+    fun `an empty car list leaves the app without an active car`() = runTest {
         // Arrange
         val viewModel = MainScreenViewModel(carRepository, settingsRepository)
 
@@ -85,57 +89,146 @@ class MainScreenViewModelTest {
         advanceUntilIdle()
 
         // Assert
-        assertThat(viewModel.hasCars.value).isFalse()
-    }
-
-    @Test
-    fun `an existing car opens the gate`() = runTest {
-        // Arrange
-        cars.value = listOf(Car(name = "Golf 7"))
-        val viewModel = MainScreenViewModel(carRepository, settingsRepository)
-
-        // Act
-        advanceUntilIdle()
-
-        // Assert
-        assertThat(viewModel.hasCars.value).isTrue()
+        assertThat(viewModel.state.value?.hasActiveCar).isFalse()
     }
 
     /**
-     * Creating the first car has to open the main screen without a restart, which only works while
-     * the state stays collected after the value is resolved.
+     * The case the prompt now also covers: cars exist, but the app has nothing to show events for
+     * until one of them is picked, so the gate stays closed and the list is offered instead.
      */
     @Test
-    fun `creating the first car opens the gate`() = runTest {
+    fun `cars without a stored selection still need one to be picked`() = runTest {
         // Arrange
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
+        val viewModel = MainScreenViewModel(carRepository, settingsRepository)
+
+        // Act
+        advanceUntilIdle()
+
+        // Assert
+        assertThat(viewModel.state.value?.hasActiveCar).isFalse()
+        assertThat(viewModel.state.value?.cars).containsExactly(golf)
+        assertThat(viewModel.state.value?.selectedCarId).isNull()
+    }
+
+    @Test
+    fun `a car with a stored selection opens the gate`() = runTest {
+        // Arrange
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
+        settings.value = AppSettings(selectedCarId = golf.id)
+        val viewModel = MainScreenViewModel(carRepository, settingsRepository)
+
+        // Act
+        advanceUntilIdle()
+
+        // Assert
+        assertThat(viewModel.state.value?.hasActiveCar).isTrue()
+    }
+
+    /**
+     * Picking a car from the list has to be stored, because that is what every page reads its events
+     * through and what opens the gate.
+     */
+    @Test
+    fun `picking a car stores it as the active car`() = runTest {
+        // Arrange
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
         val viewModel = MainScreenViewModel(carRepository, settingsRepository)
         advanceUntilIdle()
 
         // Act
-        cars.value = listOf(Car(name = "Golf 7"))
+        viewModel.onCarSelected(golf)
         advanceUntilIdle()
 
         // Assert
-        assertThat(viewModel.hasCars.value).isTrue()
+        coVerify(exactly = 1) { settingsRepository.setSelectedCarId(golf.id) }
+    }
+
+    @Test
+    fun `picking a car opens the gate once the selection is stored`() = runTest {
+        // Arrange
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
+        val viewModel = MainScreenViewModel(carRepository, settingsRepository)
+        advanceUntilIdle()
+        assertThat(viewModel.state.value?.hasActiveCar).isFalse()
+
+        // Act
+        viewModel.onCarSelected(golf)
+        // The repository round trip is what the screen waits for, so emulate it.
+        settings.value = AppSettings(selectedCarId = golf.id)
+        advanceUntilIdle()
+
+        // Assert
+        assertThat(viewModel.state.value?.hasActiveCar).isTrue()
     }
 
     /**
-     * Deleting the last car leaves the main screen with nothing to show, so the prompt has to come
-     * back instead of an empty dashboard.
+     * The list is offered while nothing is active, so tapping the row the app already shows events
+     * for must not write the same preference again.
+     */
+    @Test
+    fun `picking the car that is already active stores nothing`() = runTest {
+        // Arrange
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
+        settings.value = AppSettings(selectedCarId = golf.id)
+        val viewModel = MainScreenViewModel(carRepository, settingsRepository)
+        advanceUntilIdle()
+
+        // Act
+        viewModel.onCarSelected(golf)
+        advanceUntilIdle()
+
+        // Assert
+        coVerify(exactly = 0) { settingsRepository.setSelectedCarId(any()) }
+    }
+
+    /**
+     * Clearing the selection, which deleting the active car does, leaves the pages with nothing to
+     * show, so the prompt has to come back instead of an empty dashboard.
+     */
+    @Test
+    fun `clearing the selection closes the gate again`() = runTest {
+        // Arrange
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
+        settings.value = AppSettings(selectedCarId = golf.id)
+        val viewModel = MainScreenViewModel(carRepository, settingsRepository)
+        advanceUntilIdle()
+
+        // Act
+        settings.value = AppSettings(selectedCarId = null)
+        advanceUntilIdle()
+
+        // Assert
+        assertThat(viewModel.state.value?.hasActiveCar).isFalse()
+    }
+
+    /**
+     * Deleting the last car leaves the main screen with nothing to show even though a selection may
+     * still be stored.
      */
     @Test
     fun `deleting the last car closes the gate again`() = runTest {
         // Arrange
-        cars.value = listOf(Car(name = "Golf 7"))
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
+        settings.value = AppSettings(selectedCarId = golf.id)
         val viewModel = MainScreenViewModel(carRepository, settingsRepository)
         advanceUntilIdle()
 
         // Act
         cars.value = emptyList()
+        settings.value = AppSettings(selectedCarId = null)
         advanceUntilIdle()
 
         // Assert
-        assertThat(viewModel.hasCars.value).isFalse()
+        assertThat(viewModel.state.value?.hasActiveCar).isFalse()
+        assertThat(viewModel.state.value?.cars).isEmpty()
     }
 
     @Test
@@ -164,11 +257,11 @@ class MainScreenViewModelTest {
     }
 
     /**
-     * The car created by the gate is stored through the same repository the gate observes, so the
-     * dialog closing and the main screen appearing are the same event.
+     * The car created by the prompt is stored through the same repository the prompt observes, so
+     * the dialog closing and the list growing are the same event.
      */
     @Test
-    fun `confirming the dialog stores the car and opens the gate`() = runTest {
+    fun `confirming the dialog stores the car and closes it`() = runTest {
         // Arrange
         val inserted = slot<Car>()
         coEvery { carRepository.insert(capture(inserted)) } just runs
@@ -189,14 +282,14 @@ class MainScreenViewModelTest {
     }
 
     /**
-     * The first car of a fresh installation has no selection to inherit, so the gate has to hand it
-     * over as the active car the rest of the app reads events for.
+     * The first car of a fresh installation has no selection to inherit, so the prompt has to hand
+     * it over as the active car the rest of the app reads events for.
      */
     @Test
-    fun `the first car created by the gate becomes the active car`() = runTest {
+    fun `the first car created by the prompt becomes the active car`() = runTest {
         // Arrange
         val inserted = slot<Car>()
-        val selected = slot<java.util.UUID>()
+        val selected = slot<UUID>()
         coEvery { carRepository.insert(capture(inserted)) } just runs
         coEvery { settingsRepository.setSelectedCarId(capture(selected)) } just runs
         val viewModel = MainScreenViewModel(carRepository, settingsRepository)
@@ -211,5 +304,30 @@ class MainScreenViewModelTest {
 
         // Assert
         assertThat(selected.captured).isEqualTo(inserted.captured.id)
+    }
+
+    /**
+     * A second car created while another one is already active is not forced on the user: the
+     * selection is left alone so the pages keep showing the car that was already picked.
+     */
+    @Test
+    fun `a car created while another one is active does not steal the selection`() = runTest {
+        // Arrange
+        val golf = Car(name = "Golf 7")
+        cars.value = listOf(golf)
+        settings.value = AppSettings(selectedCarId = golf.id)
+        coEvery { carRepository.insert(any()) } just runs
+        val viewModel = MainScreenViewModel(carRepository, settingsRepository)
+        advanceUntilIdle()
+
+        viewModel.carEditor.startNew()
+        viewModel.carEditor.onNameChange("Family Wagon")
+
+        // Act
+        viewModel.carEditor.confirm()
+        advanceUntilIdle()
+
+        // Assert
+        coVerify(exactly = 0) { settingsRepository.setSelectedCarId(any()) }
     }
 }

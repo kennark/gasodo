@@ -26,3 +26,27 @@ data class Car(
     @ColumnInfo("vin") val vin: String? = null,
     @ColumnInfo("license_plate") val licensePlate: String? = null,
 )
+
+
+/**
+ * Make and model joined into a single line, or `null` when neither was filled in.
+ *
+ * The name of a car is the only required attribute, so the summary of a row has to stay quiet about
+ * the ones the user never filled in instead of rendering blank separators.
+ */
+fun Car.makeAndModel(): String? =
+    listOfNotNull(make, model).joinToString(" ").ifBlank { null }
+
+/**
+ * Secondary line of a car row: make and model, fuel type and license plate, skipping the ones that
+ * were never filled in. Returns `null` when nothing is set so the row stays single line.
+ *
+ * @param fuelTypeLabels display label of every fuel type, resolved by the screen so this stays
+ * usable outside composition.
+ */
+fun Car.details(fuelTypeLabels: Map<FuelType, String>): String? =
+    listOfNotNull(
+        makeAndModel(),
+        fuelType?.let { fuelTypeLabels[it] },
+        licensePlate,
+    ).joinToString(" · ").ifBlank { null }

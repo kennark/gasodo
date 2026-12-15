@@ -22,6 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gasodoapp.gasodo.R
 import com.gasodoapp.gasodo.core.database.entity.Car
+import com.gasodoapp.gasodo.core.database.entity.makeAndModel
 import com.gasodoapp.gasodo.ui.components.MediumLabelText
 import com.gasodoapp.gasodo.ui.icons.add
 import com.gasodoapp.gasodo.ui.icons.check_circle
@@ -106,12 +107,6 @@ fun CarSetupCard(
         }
     }
 }
-
-/**
- * Make and model joined into a single line, or `null` when neither was filled in.
- */
-private fun Car.makeAndModel(): String? =
-    listOfNotNull(make, model).joinToString(" ").ifBlank { null }
 
 @Preview(showBackground = true)
 @Composable

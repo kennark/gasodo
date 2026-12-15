@@ -31,10 +31,11 @@ import com.gasodoapp.gasodo.feature.navigation.Destinations
  * Entry point of the logged in app: the 4 bottom bar pages, the add/edit event dialogs, and the
  * prompt that has to be cleared before any of that can be used.
  *
- * Every page lists the events of a car, so while the car table is empty the whole scaffold is
- * replaced by [FirstCarScreen]: no pages, no bottom navigation bar and no add event button, because
- * all three would lead nowhere. The pages are only composed once a car exists, which also means
- * creating the first one opens the flow on its start destination without any navigation reset.
+ * Every page lists the events of a car, so unless a car exists *and* one of them is the active one
+ * the whole scaffold is replaced by [FirstCarScreen]: no pages, no bottom navigation bar and no add
+ * event button, because all three would lead nowhere. The pages are only composed once an active car
+ * is known, which also means creating or picking one opens the flow on its start destination without
+ * any navigation reset.
  *
  * @param onNavigateToManageDestination navigates to one of the management screens of the app.
  */
@@ -43,18 +44,27 @@ fun MainScreen(
     onNavigateToManageDestination: (Destinations) -> Unit,
     viewModel: MainScreenViewModel = hiltViewModel<MainScreenViewModel>(),
 ) {
-    val hasCars by viewModel.hasCars.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
 
-    when (hasCars) {
-        // The car list is still being read. Rendering an empty surface in the theme's background
-        // colour avoids flashing the first car prompt on installations that do have a car.
+    when (val current = state) {
+        // The car list and the stored selection are still being read. Rendering an empty surface in
+        // the theme's background colour avoids flashing the first car prompt on installations that
+        // do have an active car.
         null -> Surface(modifier = Modifier.fillMaxSize()) {}
 
-        false -> FirstCarScreen(editor = viewModel.carEditor)
-
-        true -> MainScreenContent(
-            onNavigateToManageDestination = onNavigateToManageDestination,
-        )
+        else -> if (current.hasActiveCar) {
+            MainScreenContent(
+                onNavigateToManageDestination = onNavigateToManageDestination,
+            )
+        } else {
+            // No car at all, or cars without one of them being selected: the screen offers to
+            // create the missing car or to pick one of the existing ones.
+            FirstCarScreen(
+                cars = current.cars,
+                editor = viewModel.carEditor,
+                onCarSelected = viewModel::onCarSelected,
+            )
+        }
     }
 }
 

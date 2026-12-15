@@ -462,7 +462,7 @@ class AddEventScreenViewModel @Inject constructor(
         val baseState = _baseUiState.value
         // Extract text values from TextFieldStates for saving
         val mileageValue = mileageField.text.toString().trim().toLongOrNull()
-        val notesValue = notesField.text.toString().ifEmpty { baseState.notes }
+        val notesValue = notesField.text.toString()
         val dateValue = datePickerState.getSelectedDate()
 
         val updatedBaseState = baseState.copy(

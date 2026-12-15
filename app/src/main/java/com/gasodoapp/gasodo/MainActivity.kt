@@ -44,17 +44,19 @@ class MainActivity : ComponentActivity() {
                 darkTheme = darkTheme,
                 useDynamicTheme = useDynamicTheme
             ) {
-                when (val required = onboardingRequired) {
-                    // Preferences and the car list are still being read. Rendering an empty surface
-                    // in the theme's background colour avoids flashing the main screen first.
-                    null -> Surface(modifier = Modifier.fillMaxSize()) {}
+                Surface(Modifier.fillMaxSize()) {
+                    when (val required = onboardingRequired) {
+                        // Preferences and the car list are still being read. Rendering an empty surface
+                        // in the theme's background colour avoids flashing the main screen first.
+                        null -> Unit
 
-                    else -> {
-                        // The NavHost builds its graph, and thereby its start destination, once.
-                        // Finishing onboarding writes the stored flag right afterwards, so the
-                        // resolved value is frozen here to keep the graph stable.
-                        val startWithOnboarding = rememberSaveable { required }
-                        AppNavHost(startWithOnboarding = startWithOnboarding)
+                        else -> {
+                            // The NavHost builds its graph, and thereby its start destination, once.
+                            // Finishing onboarding writes the stored flag right afterwards, so the
+                            // resolved value is frozen here to keep the graph stable.
+                            val startWithOnboarding = rememberSaveable { required }
+                            AppNavHost(startWithOnboarding = startWithOnboarding)
+                        }
                     }
                 }
             }

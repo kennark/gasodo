@@ -24,6 +24,11 @@
     <!-- %1$s is the noun of the edited thing, e.g. "service", "part" or "location" -->
     <string name="error_name_duplicate">A %1$s with this name already exists</string>
 
+    <!-- Saved location editor, see LocationError -->
+    <string name="error_location_permission_denied">Location permission is needed to use your current location</string>
+    <string name="error_location_services_disabled">Turn on location services to use your current location</string>
+    <string name="error_location_unavailable">Your current location could not be determined, try again</string>
+
     <!-- Nouns interpolated into error_name_duplicate -->
     <string name="noun_service">service</string>
     <string name="noun_part">part</string>

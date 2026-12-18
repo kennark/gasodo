@@ -50,8 +50,11 @@
     </plurals>
 
     <!-- Saved location editor -->
-    <string name="manage_locations_no_address">No address set yet</string>
-    <string name="manage_locations_set_on_map">Set location on map</string>
+    <string name="manage_locations_no_coordinates">No location set yet</string>
+    <string name="manage_locations_set_current_location">Set current location</string>
+    <string name="manage_locations_locating">Getting your location…</string>
+    <!-- %1$s is the latitude, %2$s the longitude, both rendered with the device locale -->
+    <string name="manage_locations_coordinates" translatable="false">%1$s, %2$s</string>
 
     <!-- Cars -->
     <string name="manage_cars_title">Cars</string>

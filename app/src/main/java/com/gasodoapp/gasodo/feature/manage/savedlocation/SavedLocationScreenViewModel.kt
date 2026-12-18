@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gasodoapp.gasodo.core.database.entity.SavedLocation
 import com.gasodoapp.gasodo.core.database.repository.SavedLocationRepository
+import com.gasodoapp.gasodo.core.location.CurrentLocationResult
+import com.gasodoapp.gasodo.core.location.LocationError
+import com.gasodoapp.gasodo.core.location.LocationProvider
 import com.gasodoapp.gasodo.ui.components.catalogue.NameError
 import com.gasodoapp.gasodo.ui.components.catalogue.PendingCatalogueDelete
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +27,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SavedLocationScreenViewModel @Inject constructor(
     private val repository: SavedLocationRepository,
+    private val locationProvider: LocationProvider,
 ) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
@@ -35,6 +39,14 @@ class SavedLocationScreenViewModel @Inject constructor(
     private val _pendingDelete = MutableStateFlow<PendingCatalogueDelete<SavedLocation>?>(null)
     val pendingDelete: StateFlow<PendingCatalogueDelete<SavedLocation>?> =
         _pendingDelete.asStateFlow()
+
+    /**
+     * Bumped every time the editor is opened or closed.
+     *
+     * Reading the position takes long enough for the user to dismiss the dialog and open another one, so a late fix is
+     * only applied when the editor it was requested for is still the open one.
+     */
+    private var editorSession = 0
 
     /**
      * Every known location, kept hot because [onEditorConfirm] validates new names against it regardless of whether
@@ -68,10 +80,12 @@ class SavedLocationScreenViewModel @Inject constructor(
     }
 
     fun onCreateClick() {
+        editorSession++
         _editor.value = SavedLocationEditorState()
     }
 
     fun onEditClick(item: SavedLocation) {
+        editorSession++
         _editor.value = SavedLocationEditorState(
             id = item.id,
             name = item.name,
@@ -82,6 +96,7 @@ class SavedLocationScreenViewModel @Inject constructor(
     }
 
     fun onEditorDismiss() {
+        editorSession++
         _editor.value = null
     }
 
@@ -93,10 +108,59 @@ class SavedLocationScreenViewModel @Inject constructor(
     }
 
     /**
+     * Reads the current position and stores it in the editor.
+     *
+     * The permission is not checked here: the dialog grants it before calling this, and the provider reports a missing
+     * one as [CurrentLocationResult.Unavailable].
+     */
+    fun onSetCurrentLocationClick() {
+        val current = _editor.value ?: return
+        // Ignore repeated taps while the previous request is still running.
+        if (current.isLocating) return
+
+        val session = editorSession
+        _editor.value = current.copy(isLocating = true, locationError = null)
+
+        viewModelScope.launch {
+            val result = locationProvider.getCurrentLocation()
+            // The dialog may have been dismissed, saved or reopened in the meantime.
+            if (session != editorSession) return@launch
+
+            val coordinates = result.coordinatesOrNull()
+            _editor.update { editor ->
+                editor?.copy(
+                    isLocating = false,
+                    latitude = coordinates?.latitude ?: editor.latitude,
+                    longitude = coordinates?.longitude ?: editor.longitude,
+                    locationError = result.toLocationError(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Reports a permission the user refused to grant, so the dialog can explain why nothing happens.
+     */
+    fun onLocationPermissionDenied() {
+        _editor.update { current ->
+            current?.copy(isLocating = false, locationError = LocationError.PERMISSION_DENIED)
+        }
+    }
+
+    private fun CurrentLocationResult.coordinatesOrNull() =
+        (this as? CurrentLocationResult.Success)?.coordinates
+
+    private fun CurrentLocationResult.toLocationError(): LocationError? = when (this) {
+        is CurrentLocationResult.Success -> null
+        CurrentLocationResult.ServicesDisabled -> LocationError.SERVICES_DISABLED
+        CurrentLocationResult.Unavailable -> LocationError.UNAVAILABLE
+    }
+
+    /**
      * Validates and persists the editor contents, then closes the dialog.
      *
      * Does nothing but set [SavedLocationEditorState.nameError] when the name is blank or taken by another entry.
-     * Coordinates and address are carried over unchanged, they are only ever set by the map picker.
+     * Coordinates and address are written as they are in the editor, which is where the current position lands.
      */
     fun onEditorConfirm() {
         val current = _editor.value ?: return
@@ -120,11 +184,26 @@ class SavedLocationScreenViewModel @Inject constructor(
 
             val id = current.id
             if (id == null) {
-                repository.insert(SavedLocation(name = name))
+                repository.insert(
+                    SavedLocation(
+                        name = name,
+                        latitude = current.latitude,
+                        longitude = current.longitude,
+                        address = current.address,
+                    )
+                )
             } else {
                 val existing = repository.getById(id) ?: return@launch
-                repository.update(existing.copy(name = name))
+                repository.update(
+                    existing.copy(
+                        name = name,
+                        latitude = current.latitude,
+                        longitude = current.longitude,
+                        address = current.address,
+                    )
+                )
             }
+            editorSession++
             _editor.value = null
         }
     }

@@ -18,6 +18,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gasodoapp.gasodo.R
 import com.gasodoapp.gasodo.core.database.entity.SavedLocation
+import com.gasodoapp.gasodo.core.location.rememberCurrentLocationRequester
 import com.gasodoapp.gasodo.ui.components.DeleteDialog
 import com.gasodoapp.gasodo.ui.components.TopBarScaffold
 import com.gasodoapp.gasodo.ui.components.catalogue.CatalogueList
@@ -38,6 +39,13 @@ fun SavedLocationScreen(
     val locations by viewModel.visibleLocations.collectAsStateWithLifecycle()
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
+
+    // Hooked here rather than in the dialog: the permission launcher needs an activity, which the dialog previews and
+    // their design time environment do not have.
+    val setCurrentLocation = rememberCurrentLocationRequester(
+        onGranted = viewModel::onSetCurrentLocationClick,
+        onDenied = viewModel::onLocationPermissionDenied,
+    )
 
     TopBarScaffold(
         title = stringResource(R.string.manage_locations_title),
@@ -92,6 +100,7 @@ fun SavedLocationScreen(
         SavedLocationEditorDialog(
             state = current,
             onNameChange = viewModel::onEditorNameChange,
+            onSetCurrentLocation = setCurrentLocation,
             onDismiss = viewModel::onEditorDismiss,
             onConfirm = viewModel::onEditorConfirm
         )

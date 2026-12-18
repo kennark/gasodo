@@ -2,6 +2,10 @@ package com.gasodoapp.gasodo.feature.manage.savedlocation
 
 import com.gasodoapp.gasodo.core.database.entity.SavedLocation
 import com.gasodoapp.gasodo.core.database.repository.SavedLocationRepository
+import com.gasodoapp.gasodo.core.location.Coordinates
+import com.gasodoapp.gasodo.core.location.CurrentLocationResult
+import com.gasodoapp.gasodo.core.location.LocationError
+import com.gasodoapp.gasodo.core.location.LocationProvider
 import com.gasodoapp.gasodo.ui.components.catalogue.NameError
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -35,6 +39,7 @@ import java.util.UUID
 class SavedLocationScreenViewModelTest {
 
     private lateinit var repository: SavedLocationRepository
+    private lateinit var locationProvider: LocationProvider
     private lateinit var viewModel: SavedLocationScreenViewModel
     private lateinit var stored: MutableStateFlow<List<SavedLocation>>
 
@@ -42,10 +47,14 @@ class SavedLocationScreenViewModelTest {
     fun setup() {
         Dispatchers.setMain(StandardTestDispatcher())
         repository = mockk()
+        locationProvider = mockk()
         stored = MutableStateFlow(emptyList())
         every { repository.getAll() } returns stored
         coEvery { repository.countUsage(any()) } returns 0
-        viewModel = SavedLocationScreenViewModel(repository)
+        coEvery { locationProvider.getCurrentLocation() } returns CurrentLocationResult.Success(
+            BERLIN
+        )
+        viewModel = SavedLocationScreenViewModel(repository, locationProvider)
     }
 
     @After
@@ -353,6 +362,169 @@ class SavedLocationScreenViewModelTest {
         coVerify(exactly = 0) { repository.insert(any()) }
     }
 
+    @Test
+    fun `onSetCurrentLocationClick stores the current position in the editor`() = runTest {
+        // Arrange
+        viewModel.onCreateClick()
+
+        // Act
+        viewModel.onSetCurrentLocationClick()
+        advanceUntilIdle()
+
+        // Assert
+        val editor = viewModel.editor.value
+        assertThat(editor?.latitude).isEqualTo(BERLIN.latitude)
+        assertThat(editor?.longitude).isEqualTo(BERLIN.longitude)
+        assertThat(editor?.locationError).isNull()
+        assertThat(editor?.isLocating).isFalse()
+    }
+
+    @Test
+    fun `onSetCurrentLocationClick flags the editor until the position arrives`() = runTest {
+        // Arrange
+        viewModel.onCreateClick()
+
+        // Act
+        viewModel.onSetCurrentLocationClick()
+
+        // Assert: the request is queued and has not run yet, so the button must stay disabled.
+        assertThat(viewModel.editor.value?.isLocating).isTrue()
+
+        advanceUntilIdle()
+
+        assertThat(viewModel.editor.value?.isLocating).isFalse()
+        assertThat(viewModel.editor.value?.latitude).isEqualTo(BERLIN.latitude)
+    }
+
+    @Test
+    fun `onSetCurrentLocationClick reports switched off location services`() = runTest {
+        // Arrange
+        coEvery { locationProvider.getCurrentLocation() } returns CurrentLocationResult.ServicesDisabled
+        viewModel.onEditClick(makeLocation(name = "Shell Berlin", latitude = 1.0, longitude = 2.0))
+
+        // Act
+        viewModel.onSetCurrentLocationClick()
+        advanceUntilIdle()
+
+        // Assert: a failed read never discards a position the entry already had.
+        val editor = viewModel.editor.value
+        assertThat(editor?.locationError).isEqualTo(LocationError.SERVICES_DISABLED)
+        assertThat(editor?.latitude).isEqualTo(1.0)
+        assertThat(editor?.longitude).isEqualTo(2.0)
+        assertThat(editor?.isLocating).isFalse()
+    }
+
+    @Test
+    fun `onSetCurrentLocationClick reports an unavailable position`() = runTest {
+        // Arrange
+        coEvery { locationProvider.getCurrentLocation() } returns CurrentLocationResult.Unavailable
+        viewModel.onCreateClick()
+
+        // Act
+        viewModel.onSetCurrentLocationClick()
+        advanceUntilIdle()
+
+        // Assert
+        val editor = viewModel.editor.value
+        assertThat(editor?.locationError).isEqualTo(LocationError.UNAVAILABLE)
+        assertThat(editor?.latitude).isNull()
+        assertThat(editor?.longitude).isNull()
+    }
+
+    @Test
+    fun `onSetCurrentLocationClick clears the previous error when retried`() = runTest {
+        // Arrange
+        coEvery { locationProvider.getCurrentLocation() } returnsMany listOf(
+            CurrentLocationResult.Unavailable,
+            CurrentLocationResult.Success(BERLIN),
+        )
+        viewModel.onCreateClick()
+        viewModel.onSetCurrentLocationClick()
+        advanceUntilIdle()
+
+        // Act
+        viewModel.onSetCurrentLocationClick()
+        advanceUntilIdle()
+
+        // Assert
+        val editor = viewModel.editor.value
+        assertThat(editor?.locationError).isNull()
+        assertThat(editor?.latitude).isEqualTo(BERLIN.latitude)
+    }
+
+    @Test
+    fun `onSetCurrentLocationClick drops a position that arrives after the dialog was reopened`() =
+        runTest {
+            // Arrange
+            viewModel.onCreateClick()
+            viewModel.onSetCurrentLocationClick()
+
+            // Act: the user gives up and opens another location before the queued request has run.
+            viewModel.onEditorDismiss()
+            viewModel.onCreateClick()
+            advanceUntilIdle()
+
+            // Assert
+            assertThat(viewModel.editor.value?.latitude).isNull()
+            assertThat(viewModel.editor.value?.longitude).isNull()
+            assertThat(viewModel.editor.value?.isLocating).isFalse()
+        }
+
+    @Test
+    fun `onLocationPermissionDenied explains the missing permission`() {
+        // Arrange
+        viewModel.onCreateClick()
+
+        // Act
+        viewModel.onLocationPermissionDenied()
+
+        // Assert
+        val editor = viewModel.editor.value
+        assertThat(editor?.locationError).isEqualTo(LocationError.PERMISSION_DENIED)
+        assertThat(editor?.isLocating).isFalse()
+    }
+
+    @Test
+    fun `onEditorConfirm saves the position picked for a new location`() = runTest {
+        // Arrange
+        val captured = slot<SavedLocation>()
+        coEvery { repository.insert(capture(captured)) } just runs
+        viewModel.onCreateClick()
+        viewModel.onEditorNameChange("Shell Berlin")
+        viewModel.onSetCurrentLocationClick()
+        advanceUntilIdle()
+
+        // Act
+        viewModel.onEditorConfirm()
+        advanceUntilIdle()
+
+        // Assert
+        assertThat(captured.captured.latitude).isEqualTo(BERLIN.latitude)
+        assertThat(captured.captured.longitude).isEqualTo(BERLIN.longitude)
+    }
+
+    @Test
+    fun `onEditorConfirm replaces the position of an existing location`() = runTest {
+        // Arrange
+        val existing = makeLocation(name = "Old Station", latitude = 1.0, longitude = 2.0)
+        val updated = slot<SavedLocation>()
+        stored.value = listOf(existing)
+        coEvery { repository.getById(existing.id) } returns existing
+        coEvery { repository.update(capture(updated)) } just runs
+        viewModel.onEditClick(existing)
+        viewModel.onSetCurrentLocationClick()
+        advanceUntilIdle()
+
+        // Act
+        viewModel.onEditorConfirm()
+        advanceUntilIdle()
+
+        // Assert
+        assertThat(updated.captured.name).isEqualTo("Old Station")
+        assertThat(updated.captured.latitude).isEqualTo(BERLIN.latitude)
+        assertThat(updated.captured.longitude).isEqualTo(BERLIN.longitude)
+    }
+
     private fun makeLocation(
         id: UUID = UUID.randomUUID(),
         name: String,
@@ -367,3 +539,8 @@ class SavedLocationScreenViewModelTest {
         address = address
     )
 }
+
+/**
+ * Fix the mocked provider hands out, used by every test that reads the current position.
+ */
+private val BERLIN = Coordinates(52.52, 13.405)
